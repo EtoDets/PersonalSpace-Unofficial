@@ -47,7 +47,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
     private final int skyGreen;
     private final int skyBlue;
 
-    private final float starBrightness;
     private final String biomeName;
 
     private final boolean treesEnabled;
@@ -56,12 +55,16 @@ public class CreateDimensionPacket implements CustomPacketPayload {
     private final boolean cloudsEnabled;
 
     private final String layersPreset;
+    private final String platformBlock;
     private final int boundaryChunksX;
     private final int boundaryChunksZ;
     private final int gapChunks;
 
     private final String boundaryBlock;
     private final String roadBlock;
+    private final String roadEdgeBlock;
+    private final String roadCenterBlock;
+    private final PersonalSpaceData.RoadMode roadMode;
     private final String centerMarkerBlock;
 
     private final boolean centerMarkerEnabled;
@@ -76,7 +79,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
             int skyRed,
             int skyGreen,
             int skyBlue,
-            float starBrightness,
             String biomeName,
             boolean treesEnabled,
             boolean foliageEnabled,
@@ -90,7 +92,23 @@ public class CreateDimensionPacket implements CustomPacketPayload {
             String roadBlock,
             String centerMarkerBlock,
             boolean centerMarkerEnabled,
-            boolean repeatingGridEnabled
+            boolean repeatingGridEnabled, String platformBlock
+    ) {
+        this(type, height, sourcePortalPos, sourceLevelId, timeOfDay, skyRed, skyGreen, skyBlue,
+                biomeName, treesEnabled, foliageEnabled, weatherEnabled, cloudsEnabled,
+                layersPreset, boundaryChunksX, boundaryChunksZ, gapChunks, boundaryBlock, roadBlock,
+                roadBlock, roadBlock, PersonalSpaceData.RoadMode.SOLID, centerMarkerBlock,
+                centerMarkerEnabled, repeatingGridEnabled, "minecraft:smooth_stone");
+    }
+
+    public CreateDimensionPacket(
+             PersonalSpaceData.WorldType type, int height, BlockPos sourcePortalPos, ResourceLocation sourceLevelId,
+             long timeOfDay, int skyRed, int skyGreen, int skyBlue, String biomeName,
+             boolean treesEnabled, boolean foliageEnabled, boolean weatherEnabled, boolean cloudsEnabled,
+             String layersPreset, int boundaryChunksX, int boundaryChunksZ, int gapChunks,
+             String boundaryBlock, String roadBlock, String roadEdgeBlock, String roadCenterBlock,
+             PersonalSpaceData.RoadMode roadMode, String centerMarkerBlock, boolean centerMarkerEnabled,
+             boolean repeatingGridEnabled, String platformBlock
     ) {
         this.type = type;
         this.height = height;
@@ -102,7 +120,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
         this.skyGreen = skyGreen;
         this.skyBlue = skyBlue;
 
-        this.starBrightness = starBrightness;
         this.biomeName = biomeName;
 
         this.treesEnabled = treesEnabled;
@@ -117,10 +134,14 @@ public class CreateDimensionPacket implements CustomPacketPayload {
 
         this.boundaryBlock = boundaryBlock;
         this.roadBlock = roadBlock;
+        this.roadEdgeBlock = roadEdgeBlock;
+        this.roadCenterBlock = roadCenterBlock;
+        this.roadMode = roadMode;
         this.centerMarkerBlock = centerMarkerBlock;
 
         this.centerMarkerEnabled = centerMarkerEnabled;
         this.repeatingGridEnabled = repeatingGridEnabled;
+        this.platformBlock = platformBlock;
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -139,7 +160,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
         buf.writeInt(skyGreen);
         buf.writeInt(skyBlue);
 
-        buf.writeFloat(starBrightness);
         buf.writeUtf(biomeName);
 
         buf.writeBoolean(treesEnabled);
@@ -155,10 +175,14 @@ public class CreateDimensionPacket implements CustomPacketPayload {
 
         buf.writeUtf(boundaryBlock);
         buf.writeUtf(roadBlock);
+        buf.writeUtf(roadEdgeBlock);
+        buf.writeUtf(roadCenterBlock);
+        buf.writeEnum(roadMode == null ? PersonalSpaceData.RoadMode.SOLID : roadMode);
         buf.writeUtf(centerMarkerBlock);
 
         buf.writeBoolean(centerMarkerEnabled);
         buf.writeBoolean(repeatingGridEnabled);
+        buf.writeUtf(platformBlock == null ? "minecraft:smooth_stone" : platformBlock);
     }
 
     public static CreateDimensionPacket decode(FriendlyByteBuf buf) {
@@ -183,7 +207,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
                 buf.readInt(),
                 buf.readInt(),
 
-                buf.readFloat(),
                 buf.readUtf(),
 
                 buf.readBoolean(),
@@ -200,13 +223,17 @@ public class CreateDimensionPacket implements CustomPacketPayload {
                 buf.readUtf(),
                 buf.readUtf(),
                 buf.readUtf(),
+                buf.readUtf(),
+                buf.readEnum(PersonalSpaceData.RoadMode.class),
+                buf.readUtf(),
 
                 buf.readBoolean(),
-                buf.readBoolean()
-        );
-    }
+                buf.readBoolean(),
+                 buf.readUtf()
+         );
+     }
 
-    @Override
+     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
@@ -240,12 +267,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
         int safeSkyGreen = net.minecraft.util.Mth.clamp(msg.skyGreen, 0, 255);
         int safeSkyBlue = net.minecraft.util.Mth.clamp(msg.skyBlue, 0, 255);
 
-        float safeStarBrightness = net.minecraft.util.Mth.clamp(
-                msg.starBrightness,
-                0.0F,
-                1.0F
-        );
-
         String safeBiomeName = sanitizeBiomeId(
                 server,
                 msg.biomeName,
@@ -254,7 +275,7 @@ public class CreateDimensionPacket implements CustomPacketPayload {
 
         String safeLayersPreset = sanitizeLayersPreset(
                 msg.layersPreset,
-                "minecraft:bedrock,1;minecraft:dirt,3;minecraft:grass_block,1"
+                "minecraft:bedrock,1;minecraft:dirt,127;minecraft:grass_block,1"
         );
 
         int safeBoundaryChunksX = net.minecraft.util.Mth.clamp(
@@ -284,6 +305,11 @@ public class CreateDimensionPacket implements CustomPacketPayload {
                 msg.roadBlock,
                 "minecraft:cobbled_deepslate"
         );
+
+        String safeRoadEdgeBlock = sanitizeBlockId(msg.roadEdgeBlock, safeRoadBlock);
+        String safeRoadCenterBlock = sanitizeBlockId(msg.roadCenterBlock, safeRoadBlock);
+        PersonalSpaceData.RoadMode safeRoadMode = msg.roadMode == null
+                ? PersonalSpaceData.RoadMode.SOLID : msg.roadMode;
 
         String safeCenterMarkerBlock = sanitizeBlockId(
                 msg.centerMarkerBlock,
@@ -368,7 +394,6 @@ public class CreateDimensionPacket implements CustomPacketPayload {
         data.setTimeOfDay(safeTimeOfDay);
         data.setSkyColor(safeSkyRed, safeSkyGreen, safeSkyBlue);
 
-        data.setStarBrightness(safeStarBrightness);
         data.setBiomeName(safeBiomeName);
 
         data.setTreesEnabled(msg.treesEnabled);
@@ -377,6 +402,8 @@ public class CreateDimensionPacket implements CustomPacketPayload {
         data.setCloudsEnabled(msg.cloudsEnabled);
 
         data.setLayersPreset(safeLayersPreset);
+        data.setPlatformBlock(sanitizeBlockId(msg.platformBlock, "minecraft:smooth_stone"));
+        data.setLayeredFlatGeneration(true);
 
         data.setBoundaryChunksX(safeBoundaryChunksX);
         data.setBoundaryChunksZ(safeBoundaryChunksZ);
@@ -384,6 +411,9 @@ public class CreateDimensionPacket implements CustomPacketPayload {
 
         data.setBoundaryBlock(safeBoundaryBlock);
         data.setRoadBlock(safeRoadBlock);
+        data.setRoadEdgeBlock(safeRoadEdgeBlock);
+        data.setRoadCenterBlock(safeRoadCenterBlock);
+        data.setRoadMode(safeRoadMode);
         data.setCenterMarkerBlock(safeCenterMarkerBlock);
 
         data.setCenterMarkerEnabled(msg.centerMarkerEnabled);
@@ -411,8 +441,8 @@ public class CreateDimensionPacket implements CustomPacketPayload {
             int plotBlocksZ = Math.max(1, data.getBoundaryChunksZ()) * 16;
 
             data.setRepeatingGridOrigin(
-                    innerPortalPos.getX() - plotBlocksX / 2,
-                    innerPortalPos.getZ() - plotBlocksZ / 2
+                    Math.floorDiv(innerPortalPos.getX() - plotBlocksX / 2, 16) * 16,
+                    Math.floorDiv(innerPortalPos.getZ() - plotBlocksZ / 2, 16) * 16
             );
         }
 
@@ -599,30 +629,23 @@ public class CreateDimensionPacket implements CustomPacketPayload {
     }
 
     public static boolean isAllowedPersonalSpaceBlock(ResourceLocation id) {
-        if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+        if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
             return false;
+        }
+
+        if (id.equals(ResourceLocation.withDefaultNamespace("air"))) {
+            return true;
         }
 
         String namespace = id.getNamespace();
         String path = id.getPath();
-        if (isForbiddenMaterialBlockName(path)) {
-            return false;
-        }
-        boolean decorativeModBlock =
-                namespace.equals("chisel")
-                        || namespace.equals("chisel_reborn")
-                        || namespace.equals("chiselreborn")
-                        || namespace.equals("xtones")
-                        || namespace.equals("xtones_reworked")
-                        || namespace.equals("xtonesreworked")
-                        || namespace.equals("xtones_reforged")
-                        || namespace.equals("xtonesreforged");
-
-        if (!namespace.equals("minecraft") && !decorativeModBlock) {
+        if (!namespace.equals("minecraft")) {
             return false;
         }
 
-        if (isForbiddenBlockName(path)) {
+        if (isForbiddenMaterialBlockName(path)
+                || isExcludedPickerBlock(path)
+                || isForbiddenBlockName(path)) {
             return false;
         }
 
@@ -633,18 +656,37 @@ public class CreateDimensionPacket implements CustomPacketPayload {
             return false;
         }
 
-        if (!state.getFluidState().isEmpty()) {
+        if (!state.getFluidState().isEmpty() || state.hasBlockEntity()) {
             return false;
         }
-        if (state.hasBlockEntity()) {
-            return false;
-        }
-        if (namespace.equals("minecraft")) {
-            return isAllowedVanillaBuildingBlock(path);
-        }
-        return decorativeModBlock;
+
+        return isAllowedVanillaBuildingBlock(path);
     }
 
+
+    private static boolean isExcludedPickerBlock(String path) {
+        return path.contains("concrete")
+                || path.contains("concrete_powder")
+                || path.contains("glass")
+                || path.contains("glazed_terracotta")
+                || path.contains("brick")
+                || path.contains("basalt")
+                || path.contains("gravel")
+                || path.contains("sand")
+                || path.contains("sandstone")
+                || path.contains("dripstone")
+                || path.contains("granite")
+                || path.contains("andesite")
+                || path.contains("diorite")
+                || path.contains("blackstone")
+                || path.contains("coarse_dirt")
+                || path.contains("podzol")
+                || path.contains("mycelium")
+                || path.contains("moss")
+                || path.contains("mud")
+                || path.contains("purpur")
+                || path.contains("tuff");
+    }
 
     private static boolean isForbiddenBlockName(String path) {
         return path.contains("log")
@@ -905,7 +947,11 @@ public class CreateDimensionPacket implements CustomPacketPayload {
                 return fallbackPreset;
             }
 
-            String blockId = sanitizeBlockId(parts[0], null);
+            ResourceLocation requestedBlock = ResourceLocation.tryParse(cleanId(parts[0]));
+            String blockId = requestedBlock != null
+                    && requestedBlock.equals(ResourceLocation.fromNamespaceAndPath("minecraft", "bedrock"))
+                    ? requestedBlock.toString()
+                    : sanitizeBlockId(parts[0], null);
 
             if (blockId == null) {
                 return fallbackPreset;

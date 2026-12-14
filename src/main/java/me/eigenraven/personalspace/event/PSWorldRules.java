@@ -5,6 +5,7 @@ import me.eigenraven.personalspace.data.PersonalSpaceRuntimeSettings;
 import me.eigenraven.personalspace.network.PersonalSpaceSettingsSync;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -20,7 +21,7 @@ public final class PSWorldRules {
     }
 
     public static void onMobSpawnPositionCheck(MobSpawnEvent.PositionCheck event) {
-        if (isPersonalSpace(event.getLevel())) {
+        if (isPersonalSpace(event.getLevel()) && event.getSpawnType() != MobSpawnType.SPAWNER) {
             event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
         }
     }

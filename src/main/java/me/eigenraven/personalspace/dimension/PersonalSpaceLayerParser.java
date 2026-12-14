@@ -59,16 +59,12 @@ public final class PersonalSpaceLayerParser {
                 continue;
             }
 
-            BlockState state = BuiltInRegistries.BLOCK
-                    .getOptional(id)
-                    .orElse(Blocks.AIR)
-                    .defaultBlockState();
-
-            if (state.isAir()) {
+            var block = BuiltInRegistries.BLOCK.getOptional(id);
+            if (block.isEmpty()) {
                 continue;
             }
 
-            layers.add(new Layer(state, Math.min(count, 256)));
+            layers.add(new Layer(block.get().defaultBlockState(), Math.min(count, 256)));
         }
 
         return layers;

@@ -25,7 +25,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
     private final int skyGreen;
     private final int skyBlue;
 
-    private final float starBrightness;
     private final String biomeName;
 
     private final boolean treesEnabled;
@@ -41,7 +40,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
             int skyRed,
             int skyGreen,
             int skyBlue,
-            float starBrightness,
             String biomeName,
             boolean treesEnabled,
             boolean foliageEnabled,
@@ -54,7 +52,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
         this.skyRed = skyRed;
         this.skyGreen = skyGreen;
         this.skyBlue = skyBlue;
-        this.starBrightness = starBrightness;
         this.biomeName = biomeName;
         this.treesEnabled = treesEnabled;
         this.foliageEnabled = foliageEnabled;
@@ -76,7 +73,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
         buf.writeInt(skyGreen);
         buf.writeInt(skyBlue);
 
-        buf.writeFloat(starBrightness);
         buf.writeUtf(biomeName);
 
         buf.writeBoolean(treesEnabled);
@@ -96,7 +92,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
                 buf.readInt(),
                 buf.readInt(),
 
-                buf.readFloat(),
                 buf.readUtf(),
 
                 buf.readBoolean(),
@@ -115,7 +110,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
                 skyRed,
                 skyGreen,
                 skyBlue,
-                starBrightness,
                 biomeName,
                 treesEnabled,
                 foliageEnabled,
@@ -143,10 +137,6 @@ public class SyncPersonalSpaceSettingsPacket implements CustomPacketPayload {
 
     public int skyBlue() {
         return skyBlue;
-    }
-
-    public float starBrightness() {
-        return starBrightness;
     }
 
     public String biomeName() {

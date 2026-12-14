@@ -92,6 +92,10 @@ public class PersonalSpaceBlockPickerScreen extends Screen {
             return false;
         }
 
+        if (id.equals(ResourceLocation.withDefaultNamespace("air"))) {
+            return true;
+        }
+
         if (block.asItem() == Items.AIR) {
             return false;
         }
@@ -152,7 +156,7 @@ public class PersonalSpaceBlockPickerScreen extends Screen {
                 font,
                 left,
                 top,
-                PANEL_WIDTH - 32,
+                PANEL_WIDTH - 128,
                 20,
                 text("block_picker.search")
         );
@@ -164,6 +168,11 @@ public class PersonalSpaceBlockPickerScreen extends Screen {
         });
 
         addRenderableWidget(searchField);
+
+        addRenderableWidget(Button.builder(
+                text("block_picker.clear"),
+                button -> selectBlock(ResourceLocation.withDefaultNamespace("air"))
+        ).bounds(left + PANEL_WIDTH - 112, top, 96, 20).build());
 
         addRenderableWidget(Button.builder(
                 text("block_picker.previous"),
@@ -305,13 +314,17 @@ public class PersonalSpaceBlockPickerScreen extends Screen {
 
             if (index >= 0 && index < filteredBlocks.size()) {
                 ResourceLocation selected = filteredBlocks.get(index);
-                onSelected.accept(selected.toString());
-                Minecraft.getInstance().setScreen(parent);
+                selectBlock(selected);
                 return true;
             }
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private void selectBlock(ResourceLocation selected) {
+        onSelected.accept(selected.toString());
+        Minecraft.getInstance().setScreen(parent);
     }
 
     @Override

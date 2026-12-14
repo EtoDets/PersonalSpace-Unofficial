@@ -32,7 +32,6 @@ public final class PersonalSpaceSettingsSync {
                         data.getSkyRed(),
                         data.getSkyGreen(),
                         data.getSkyBlue(),
-                        data.getStarBrightness(),
                         data.getBiomeName(),
                         data.isTreesEnabled(),
                         data.isFoliageEnabled(),

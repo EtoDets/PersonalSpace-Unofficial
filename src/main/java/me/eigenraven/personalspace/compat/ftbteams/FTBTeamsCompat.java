@@ -45,6 +45,17 @@ public final class FTBTeamsCompat {
                 .map(expected::equals).orElse(false);
     }
 
+    public static boolean isTeamOwner(ServerPlayer player) {
+        return getRealTeam(player).map(team -> {
+            try {
+                return player.getUUID().equals(team.getClass().getMethod("getOwner").invoke(team));
+            } catch (Throwable e) {
+                PersonalSpace.LOGGER.warn("Failed to resolve FTB Teams owner", e);
+                return false;
+            }
+        }).orElse(false);
+    }
+
     public static Optional<UUID> findTeamIdForPlayer(MinecraftServer server, UUID playerId) {
         if (server == null || playerId == null || !isLoaded()) return Optional.empty();
         ServerPlayer online = server.getPlayerList().getPlayer(playerId);

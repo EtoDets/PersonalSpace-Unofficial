@@ -4,7 +4,6 @@ import me.eigenraven.personalspace.PersonalSpace;
 import me.eigenraven.personalspace.block.PortalBlock;
 import me.eigenraven.personalspace.block.PortalBlockEntity;
 import me.eigenraven.personalspace.client.gui.PersonalSpaceScreen;
-import me.eigenraven.personalspace.client.gui.PersonalSpaceSettingsScreen;
 import me.eigenraven.personalspace.client.gui.PortalTeleportConfirmScreen;
 import me.eigenraven.personalspace.dimension.PSDimensions;
 import net.minecraft.client.Minecraft;
@@ -43,7 +42,7 @@ public final class PortalBlockClientEvents {
 
     private static void handleClientClick(Level level, BlockPos pos, Player player, BlockState state) {
         if (player.isShiftKeyDown() && isPersonalSpaceDimension(level)) {
-            openSettingsGui(level.dimension().location());
+            openTeleportConfirmGui(level, pos, isClientReturnPortal(level, pos, state, level.getBlockEntity(pos)), true);
             return;
         }
 
@@ -52,7 +51,7 @@ public final class PortalBlockClientEvents {
         boolean activePortal = blockEntity instanceof PortalBlockEntity portal && portal.isActive();
 
         if (returnPortal || activePortal) {
-            openTeleportConfirmGui(level, pos, returnPortal);
+            openTeleportConfirmGui(level, pos, returnPortal, false);
             return;
         }
 
@@ -73,11 +72,7 @@ public final class PortalBlockClientEvents {
         Minecraft.getInstance().setScreen(new PersonalSpaceScreen(player.level(), pos));
     }
 
-    private static void openSettingsGui(ResourceLocation levelId) {
-        Minecraft.getInstance().setScreen(new PersonalSpaceSettingsScreen(levelId));
-    }
-
-    private static void openTeleportConfirmGui(Level level, BlockPos pos, boolean returnPortal) {
+    private static void openTeleportConfirmGui(Level level, BlockPos pos, boolean returnPortal, boolean settings) {
         ResourceLocation clickedLevelId = level.dimension().location();
         BlockEntity blockEntity = level.getBlockEntity(pos);
 
@@ -92,7 +87,7 @@ public final class PortalBlockClientEvents {
                 ? Component.translatable("screen.personalspace.portal.return_to", formatDimensionName(targetLevelId))
                 : formatTargetDisplayName(targetLevelId, targetDisplayName);
 
-        Minecraft.getInstance().setScreen(new PortalTeleportConfirmScreen(pos, clickedLevelId, dimensionName));
+        Minecraft.getInstance().setScreen(new PortalTeleportConfirmScreen(pos, clickedLevelId, dimensionName, settings));
     }
 
     private static Component formatTargetDisplayName(ResourceLocation levelId, String targetDisplayName) {

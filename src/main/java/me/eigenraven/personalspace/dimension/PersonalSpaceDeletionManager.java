@@ -58,13 +58,25 @@ public final class PersonalSpaceDeletionManager {
             return;
         }
 
-        if (!canPlayerStartDelete(player, levelKey)) {
+        if (!player.hasPermissions(2) && !canPlayerStartDelete(player, levelKey)) {
             player.sendSystemMessage(translatable("delete_not_owner"));
             return;
         }
 
+        if (player.hasPermissions(2)) {
+            deleteNow(server, levelKey);
+            player.sendSystemMessage(translatable("delete_done"));
+            return;
+        }
+
         if (isTeamDimension(levelId)) {
-            requestTeamDelete(player, levelKey);
+            if (FTBTeamsCompat.isTeamOwner(player)) {
+                PENDING_DELETIONS.remove(levelId);
+                deleteNow(server, levelKey);
+                player.sendSystemMessage(translatable("delete_team_done"));
+            } else {
+                requestTeamDelete(player, levelKey);
+            }
             return;
         }
 

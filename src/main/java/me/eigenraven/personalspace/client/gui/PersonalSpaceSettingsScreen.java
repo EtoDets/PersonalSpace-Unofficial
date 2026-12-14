@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.Locale;
 
 public class PersonalSpaceSettingsScreen extends Screen {
     private final ResourceLocation levelId;
@@ -19,7 +18,6 @@ public class PersonalSpaceSettingsScreen extends Screen {
     private int selectedRed;
     private int selectedGreen;
     private int selectedBlue;
-    private float selectedStarBrightness;
 
     private String lockedBiomeName;
     private boolean lockedTreesEnabled;
@@ -69,7 +67,6 @@ public class PersonalSpaceSettingsScreen extends Screen {
         this.selectedRed = settings.skyRed();
         this.selectedGreen = settings.skyGreen();
         this.selectedBlue = settings.skyBlue();
-        this.selectedStarBrightness = settings.starBrightness();
 
         this.lockedBiomeName = settings.biomeName();
         this.lockedTreesEnabled = settings.treesEnabled();
@@ -152,24 +149,6 @@ public class PersonalSpaceSettingsScreen extends Screen {
                 }
         ));
 
-        addRenderableWidget(new IntSliderButton(
-                centerX - 120,
-                startY + 120,
-                240,
-                20,
-                0,
-                100,
-                Math.round(selectedStarBrightness * 100.0F),
-                value -> text(
-                        "settings.star_brightness",
-                        String.format(Locale.ROOT, "%.2f", value / 100.0F)
-                ),
-                value -> {
-                    selectedStarBrightness = value / 100.0F;
-                    preview();
-                }
-        ));
-
         weatherButton = Button.builder(
                 text("settings.weather", onOff(selectedWeatherEnabled)),
                 button -> {
@@ -202,7 +181,6 @@ public class PersonalSpaceSettingsScreen extends Screen {
                             selectedRed,
                             selectedGreen,
                             selectedBlue,
-                            selectedStarBrightness,
                             lockedBiomeName,
                             lockedTreesEnabled,
                             lockedFoliageEnabled,
@@ -230,7 +208,6 @@ public class PersonalSpaceSettingsScreen extends Screen {
                 selectedRed,
                 selectedGreen,
                 selectedBlue,
-                selectedStarBrightness,
                 lockedBiomeName,
                 lockedTreesEnabled,
                 lockedFoliageEnabled,

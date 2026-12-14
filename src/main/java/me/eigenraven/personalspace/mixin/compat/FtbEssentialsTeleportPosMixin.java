@@ -21,7 +21,7 @@ public abstract class FtbEssentialsTeleportPosMixin {
     private ResourceKey<Level> dimension;
 
     @Inject(
-            method = "teleport(Lnet/minecraft/server/level/ServerPlayer;)Ldev/ftb/mods/ftbessentials/util/TeleportPos$TeleportResult;",
+            method = "teleport(Lnet/minecraft/server/level/ServerPlayer;)Ldev/ftb/mods/ftbessentials/api/TeleportResult;",
             at = @At("HEAD"),
             remap = false,
             require = 0

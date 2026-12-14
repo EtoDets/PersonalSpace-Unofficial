@@ -38,6 +38,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public final class PSDimensions {
+    private static final String TECH_LAYERS_PRESET = "minecraft:bedrock,1;minecraft:smooth_stone,3";
     private static final int DEFAULT_GROUND_LEVEL = 64;
     public static final String PERSONAL_SPACE_DIMENSION_FOLDER = "personal_space_dimensions";
 
@@ -196,7 +197,8 @@ public final class PSDimensions {
             MinecraftServer server,
             PersonalSpaceData.WorldType type,
             int groundLevel,
-            String biomeName
+            String biomeName,
+            String dataLayersPreset
     ) {
         PersonalSpaceData.WorldType safeType = type == null
                 ? PersonalSpaceData.WorldType.VOID
@@ -210,14 +212,37 @@ public final class PSDimensions {
 
         List<FlatLayerInfo> layers = new ArrayList<>();
 
-        if (safeType == PersonalSpaceData.WorldType.FLAT) {
+        if (safeType == PersonalSpaceData.WorldType.FLAT && dataLayersPreset != null) {
             int minY = overworld.getMinBuildHeight();
-            int dirtThickness = Math.max(0, groundLevel - minY);
+            int availableHeight = Math.max(1, groundLevel - minY + 1);
+            int usedHeight = 0;
 
+            for (PersonalSpaceLayerParser.Layer layer : PersonalSpaceLayerParser.parse(
+                    dataLayersPreset
+            )) {
+                int count = Math.min(layer.count(), availableHeight - usedHeight);
+                if (count <= 0) {
+                    break;
+                }
+
+                layers.add(new FlatLayerInfo(count, layer.state().getBlock()));
+                usedHeight += count;
+            }
+
+            if (layers.isEmpty()) {
+                layers.add(new FlatLayerInfo(1, Blocks.GRASS_BLOCK));
+                usedHeight = 1;
+            }
+
+            int airHeight = availableHeight - usedHeight;
+            if (airHeight > 0) {
+                layers.add(0, new FlatLayerInfo(airHeight, Blocks.AIR));
+            }
+        } else if (safeType == PersonalSpaceData.WorldType.FLAT) {
+            int dirtThickness = Math.max(0, groundLevel - overworld.getMinBuildHeight());
             if (dirtThickness > 0) {
                 layers.add(new FlatLayerInfo(dirtThickness, Blocks.DIRT));
             }
-
             layers.add(new FlatLayerInfo(1, Blocks.GRASS_BLOCK));
         }
         Optional<HolderSet<StructureSet>> noStructures = Optional.of(
@@ -249,7 +274,8 @@ public final class PSDimensions {
         Holder<DimensionType> dimensionType = overworld.dimensionTypeRegistration();
         Holder<Biome> biome = resolveBiome(server, data.getBiomeName());
 
-        if (safeType == PersonalSpaceData.WorldType.FLAT && data.isRepeatingGridEnabled()) {
+        if (safeType == PersonalSpaceData.WorldType.FLAT
+                || (data.isRepeatingGridEnabled() && safeType == PersonalSpaceData.WorldType.VOID)) {
             int minY = overworld.getMinBuildHeight();
             int height = overworld.getMaxBuildHeight() - minY;
 
@@ -258,16 +284,25 @@ public final class PSDimensions {
                     minY,
                     height,
                     data.getGroundLevel(),
-                    data.getLayersPreset(),
-                    data.getBoundaryChunksX(),
-                    data.getBoundaryChunksZ(),
-                    data.getGapChunks(),
+                    !data.isRepeatingGridEnabled() && !data.isLayeredFlatGeneration()
+                            ? "minecraft:dirt," + Math.max(1, data.getGroundLevel() - minY) + ";minecraft:grass_block,1"
+                            : data.getLayersPreset(),
+                    data.isRepeatingGridEnabled() ? data.getBoundaryChunksX() : 0,
+                    data.isRepeatingGridEnabled() ? data.getBoundaryChunksZ() : 0,
+                    data.isRepeatingGridEnabled() ? data.getGapChunks() : 0,
                     data.getBoundaryBlock(),
                     data.getRoadBlock(),
+                    data.getRoadEdgeBlock(),
+                    data.getRoadCenterBlock(),
+                    data.getRoadMode().name(),
                     data.getCenterMarkerBlock(),
                     data.isCenterMarkerEnabled(),
                     data.getRepeatingGridOriginX(),
-                    data.getRepeatingGridOriginZ()
+                    data.getRepeatingGridOriginZ(),
+                    safeType.name(),
+                    data.getPlatformBlock(),
+                    data.isTreesEnabled(),
+                    data.isFoliageEnabled()
             );
 
             return new LevelStem(dimensionType, generator);
@@ -277,7 +312,8 @@ public final class PSDimensions {
                 server,
                 safeType,
                 data.getGroundLevel(),
-                data.getBiomeName()
+                data.getBiomeName(),
+                data.isLayeredFlatGeneration() ? data.getLayersPreset() : null
         );
     }
 
@@ -311,6 +347,11 @@ public final class PSDimensions {
 
         level.getChunkAt(portalPos);
 
+        if (safeType == PersonalSpaceData.WorldType.VOID && data.isRepeatingGridEnabled()) {
+            clearPortalSpace(level, portalPos);
+            return;
+        }
+
         if (safeType == PersonalSpaceData.WorldType.VOID) {
             BlockState floorState = Blocks.OBSIDIAN.defaultBlockState();
 
@@ -335,15 +376,18 @@ public final class PSDimensions {
 
         if (safeType == PersonalSpaceData.WorldType.FLAT) {
             if (!data.isRepeatingGridEnabled()) {
-                applyPresetLayersAroundPortal(
-                        level,
-                        portalPos,
-                        presetLayers
-                );
-
-                applyVegetation(level, portalPos, data);
+                if (!data.isLayeredFlatGeneration()) {
+                    applyPresetLayersAroundPortal(
+                            level,
+                            portalPos,
+                            presetLayers
+                    );
+                }
             }
 
+            if (!(level.getChunkSource().getGenerator() instanceof PersonalSpaceGridChunkGenerator)) {
+                applyVegetation(level, portalPos, data);
+            }
             clearPortalSpace(level, portalPos);
         }
     }
@@ -355,8 +399,8 @@ public final class PSDimensions {
         int plotBlocksX = Math.max(1, data.getBoundaryChunksX()) * 16;
         int plotBlocksZ = Math.max(1, data.getBoundaryChunksZ()) * 16;
 
-        int originX = portalPos.getX() - plotBlocksX / 2;
-        int originZ = portalPos.getZ() - plotBlocksZ / 2;
+        int originX = Math.floorDiv(portalPos.getX() - plotBlocksX / 2, 16) * 16;
+        int originZ = Math.floorDiv(portalPos.getZ() - plotBlocksZ / 2, 16) * 16;
 
         data.setRepeatingGridOrigin(originX, originZ);
     }
@@ -440,11 +484,13 @@ public final class PSDimensions {
                     state = plotState;
                 }
 
-                level.setBlock(
-                        new BlockPos(worldX, groundY, worldZ),
-                        state,
-                        2
-                );
+                if (!state.isAir()) {
+                    level.setBlock(
+                            new BlockPos(worldX, groundY, worldZ),
+                            state,
+                            2
+                    );
+                }
             }
         }
     }
@@ -584,11 +630,13 @@ public final class PSDimensions {
 
                 BlockState state = isBoundary ? boundaryState : roadState;
 
-                level.setBlock(
-                        new BlockPos(x, floorY, z),
-                        state,
-                        3
-                );
+                if (!state.isAir()) {
+                    level.setBlock(
+                            new BlockPos(x, floorY, z),
+                            state,
+                            3
+                    );
+                }
             }
         }
 
@@ -661,6 +709,7 @@ public final class PSDimensions {
 
         if (data.isTreesEnabled()) {
             int attempts = 8;
+            java.util.List<BlockPos> placedTrees = new java.util.ArrayList<>();
 
             for (int i = 0; i < attempts; i++) {
                 int x = centerX + random.nextInt(radius * 2 + 1) - radius;
@@ -672,9 +721,14 @@ public final class PSDimensions {
 
                 BlockPos basePos = new BlockPos(x, floorY + 1, z);
 
+                if (placedTrees.stream().anyMatch(other -> Math.abs(other.getX() - x) < 6
+                        && Math.abs(other.getZ() - z) < 6)) {
+                    continue;
+                }
                 if (!level.getBlockState(basePos.below()).isAir()
                         && level.getBlockState(basePos).isAir()) {
                     placeSimpleOakTree(level, basePos);
+                    placedTrees.add(basePos);
                 }
             }
         }

@@ -7,7 +7,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class PSNetwork {
-    public static final String VERSION = "1";
+    public static final String VERSION = "4";
 
     private PSNetwork() {
     }

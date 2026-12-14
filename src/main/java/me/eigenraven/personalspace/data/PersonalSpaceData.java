@@ -23,6 +23,11 @@ public class PersonalSpaceData {
         VOID,
         FLAT
     }
+
+    public enum RoadMode {
+        ROAD,
+        SOLID
+    }
     private WorldType type = WorldType.VOID;
     private int groundLevel = 64;
     private String returnLevel = null;
@@ -36,7 +41,6 @@ public class PersonalSpaceData {
     private int skyRed = 128;
     private int skyGreen = 192;
     private int skyBlue = 255;
-    private float starBrightness = 1.0F;
     private String biomeName = "minecraft:plains";
 
     private boolean treesEnabled = false;
@@ -44,16 +48,21 @@ public class PersonalSpaceData {
     private boolean weatherEnabled = false;
     private boolean cloudsEnabled = false;
 
-    private String layersPreset = "minecraft:bedrock,1;minecraft:dirt,3;minecraft:grass_block,1";
+    private String layersPreset = "minecraft:bedrock,1;minecraft:dirt,127;minecraft:grass_block,1";
+    private String platformBlock = "minecraft:smooth_stone";
     private int boundaryChunksX = 2;
     private int boundaryChunksZ = 2;
     private int gapChunks = 1;
 
     private String boundaryBlock = "minecraft:yellow_concrete";
-    private String roadBlock = "minecraft:black_concrete";
+    private String roadBlock = "minecraft:air";
+    private String roadEdgeBlock = "minecraft:air";
+    private String roadCenterBlock = "minecraft:air";
+    private RoadMode roadMode = RoadMode.SOLID;
     private String centerMarkerBlock = "minecraft:white_concrete";
 
     private boolean centerMarkerEnabled = true;
+    private boolean layeredFlatGeneration = false;
     private boolean repeatingGridEnabled = false;
     private int repeatingGridOriginX = 0;
     private int repeatingGridOriginZ = 0;
@@ -63,14 +72,6 @@ public class PersonalSpaceData {
     private String protectionOwnerId = "";   // player UUID or compact team UUID
     private String protectionOwnerName = "";
     private String protectionTeamId = "";    // compact FTB team UUID for player-owned spaces
-    public float getStarBrightness() {
-        return starBrightness;
-    }
-
-    public void setStarBrightness(float starBrightness) {
-        this.starBrightness = Math.max(0.0F, Math.min(1.0F, starBrightness));
-    }
-
     public String getBiomeName() {
         return biomeName == null || biomeName.isBlank() ? "minecraft:plains" : biomeName;
     }
@@ -152,17 +153,35 @@ public class PersonalSpaceData {
     }
 
     public String getRoadBlock() {
-        return roadBlock == null || roadBlock.isBlank()
-                ? "minecraft:black_concrete"
-                : roadBlock;
+        return roadBlock == null || roadBlock.isBlank() ? "minecraft:air" : roadBlock;
+    }
+
+    public String getRoadEdgeBlock() {
+        return roadEdgeBlock == null || roadEdgeBlock.isBlank() ? "minecraft:air" : roadEdgeBlock;
+    }
+
+    public String getRoadCenterBlock() {
+        return roadCenterBlock == null || roadCenterBlock.isBlank() ? "minecraft:air" : roadCenterBlock;
+    }
+
+    public RoadMode getRoadMode() {
+        return roadMode == null ? RoadMode.SOLID : roadMode;
+    }
+
+    public void setRoadEdgeBlock(String roadEdgeBlock) {
+        this.roadEdgeBlock = roadEdgeBlock;
+    }
+
+    public void setRoadCenterBlock(String roadCenterBlock) {
+        this.roadCenterBlock = roadCenterBlock;
+    }
+
+    public void setRoadMode(RoadMode roadMode) {
+        this.roadMode = roadMode == null ? RoadMode.SOLID : roadMode;
     }
 
     public void setRoadBlock(String roadBlock) {
-        if (roadBlock == null || roadBlock.isBlank()) {
-            roadBlock = "minecraft:black_concrete";
-        }
-
-        this.roadBlock = roadBlock;
+        this.roadBlock = roadBlock == null || roadBlock.isBlank() ? "minecraft:air" : roadBlock;
     }
 
     public String getCenterMarkerBlock() {
@@ -210,8 +229,24 @@ public class PersonalSpaceData {
 
     public String getLayersPreset() {
         return layersPreset == null || layersPreset.isBlank()
-                ? "minecraft:bedrock,1;minecraft:dirt,3;minecraft:grass_block,1"
+                ? "minecraft:bedrock,1;minecraft:dirt,127;minecraft:grass_block,1"
                 : layersPreset;
+    }
+
+    public String getPlatformBlock() {
+        return platformBlock == null || platformBlock.isBlank() ? "minecraft:smooth_stone" : platformBlock;
+    }
+
+    public void setPlatformBlock(String platformBlock) {
+        this.platformBlock = platformBlock == null || platformBlock.isBlank() ? "minecraft:smooth_stone" : platformBlock;
+    }
+
+    public boolean isLayeredFlatGeneration() {
+        return layeredFlatGeneration;
+    }
+
+    public void setLayeredFlatGeneration(boolean enabled) {
+        layeredFlatGeneration = enabled;
     }
 
     public void setLayersPreset(String layersPreset) {
@@ -340,7 +375,6 @@ public class PersonalSpaceData {
         skyGreen = clampColor(skyGreen);
         skyBlue = clampColor(skyBlue);
 
-        starBrightness = Math.max(0.0F, Math.min(1.0F, starBrightness));
 
         if (biomeName == null || biomeName.isBlank()) {
             biomeName = "minecraft:plains";
@@ -359,6 +393,15 @@ public class PersonalSpaceData {
 
         if (roadBlock == null || roadBlock.isBlank()) {
             roadBlock = "minecraft:black_concrete";
+        }
+        if (roadEdgeBlock == null || roadEdgeBlock.isBlank()) {
+            roadEdgeBlock = roadBlock;
+        }
+        if (roadCenterBlock == null || roadCenterBlock.isBlank()) {
+            roadCenterBlock = roadBlock;
+        }
+        if (roadMode == null) {
+            roadMode = RoadMode.SOLID;
         }
 
         if (centerMarkerBlock == null || centerMarkerBlock.isBlank()) {

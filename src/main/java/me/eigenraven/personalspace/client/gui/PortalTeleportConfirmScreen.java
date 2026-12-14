@@ -1,6 +1,5 @@
 package me.eigenraven.personalspace.client.gui;
 
-import me.eigenraven.personalspace.PersonalSpace;
 import me.eigenraven.personalspace.client.ClientPersonalSpaceSettings;
 import me.eigenraven.personalspace.network.UpdatePersonalSpaceSettingsPacket;
 import me.eigenraven.personalspace.network.UsePortalPacket;
@@ -13,19 +12,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.Locale;
 
 public final class PortalTeleportConfirmScreen extends Screen {
     private final BlockPos portalPos;
     private final ResourceLocation clickedLevelId;
     private final Component dimensionName;
     private final boolean personalSpaceLevel;
+    private final ClientPersonalSpaceSettings.Settings originalSettings;
+    private boolean saved;
 
     private int selectedTime;
     private int selectedRed;
     private int selectedGreen;
     private int selectedBlue;
-    private float selectedStarBrightness;
 
     private String lockedBiomeName;
     private boolean lockedTreesEnabled;
@@ -66,31 +65,32 @@ public final class PortalTeleportConfirmScreen extends Screen {
     public PortalTeleportConfirmScreen(
             BlockPos portalPos,
             ResourceLocation clickedLevelId,
-            Component dimensionName
+            Component dimensionName,
+            boolean settings
     ) {
         super(Component.translatable("screen.personalspace.portal.title"));
         this.portalPos = portalPos;
         this.clickedLevelId = clickedLevelId;
         this.dimensionName = dimensionName;
-        this.personalSpaceLevel = clickedLevelId.getNamespace().equals(PersonalSpace.MODID);
+        this.personalSpaceLevel = settings;
+        this.originalSettings = settings ? ClientPersonalSpaceSettings.get(clickedLevelId) : null;
 
         if (personalSpaceLevel) {
-            ClientPersonalSpaceSettings.Settings settings = ClientPersonalSpaceSettings.get(clickedLevelId);
+            ClientPersonalSpaceSettings.Settings current = originalSettings;
 
-            this.selectedTime = snapTimeToPreset(settings.timeOfDay());
-            this.selectedRed = settings.skyRed();
-            this.selectedGreen = settings.skyGreen();
-            this.selectedBlue = settings.skyBlue();
-            this.selectedStarBrightness = settings.starBrightness();
+            this.selectedTime = snapTimeToPreset(current.timeOfDay());
+            this.selectedRed = current.skyRed();
+            this.selectedGreen = current.skyGreen();
+            this.selectedBlue = current.skyBlue();
 
-            this.lockedBiomeName = settings.biomeName();
-            this.lockedTreesEnabled = settings.treesEnabled();
-            this.lockedFoliageEnabled = settings.foliageEnabled();
+            this.lockedBiomeName = current.biomeName();
+            this.lockedTreesEnabled = current.treesEnabled();
+            this.lockedFoliageEnabled = current.foliageEnabled();
 
-            this.selectedWeatherEnabled = settings.weatherEnabled();
-            this.selectedCloudsEnabled = settings.cloudsEnabled();
+            this.selectedWeatherEnabled = current.weatherEnabled();
+            this.selectedCloudsEnabled = current.cloudsEnabled();
 
-            this.lockedLayersPreset = settings.layersPreset();
+            this.lockedLayersPreset = current.layersPreset();
         }
     }
 
@@ -111,7 +111,12 @@ public final class PortalTeleportConfirmScreen extends Screen {
         super.init();
 
         int centerX = width / 2;
-        int startY = personalSpaceLevel ? height / 2 - 165 : height / 2 - 45;
+        int panelWidth = personalSpaceLevel ? Math.min(290, Math.max(220, width - 20)) : 240;
+        int left = centerX - panelWidth / 2;
+        int columnWidth = (panelWidth - 5) / 2;
+        int startY = personalSpaceLevel
+                ? Math.max(8, height / 2 - 116)
+                : height / 2 - 45;
 
         addRenderableWidget(Button.builder(
                 Component.translatable("screen.personalspace.portal.enter"),
@@ -121,15 +126,15 @@ public final class PortalTeleportConfirmScreen extends Screen {
                             clickedLevelId
                     ));
 
-                    Minecraft.getInstance().setScreen(null);
+                    onClose();
                 }
-        ).bounds(centerX - 120, startY + 45, 240, 20).build());
+        ).bounds(left, startY + (personalSpaceLevel ? 30 : 45), panelWidth, 20).build());
 
         if (!personalSpaceLevel) {
             addRenderableWidget(Button.builder(
                     Component.translatable("gui.cancel"),
                     button -> Minecraft.getInstance().setScreen(null)
-            ).bounds(centerX - 120, startY + 75, 240, 20).build());
+            ).bounds(left, startY + 75, panelWidth, 20).build());
 
             return;
         }
@@ -137,14 +142,14 @@ public final class PortalTeleportConfirmScreen extends Screen {
         timeButton = Button.builder(
                 getTimeButtonText(),
                 button -> cycleTime()
-        ).bounds(centerX - 120, startY + 90, 240, 20).build();
+        ).bounds(left, startY + 53, panelWidth, 20).build();
 
         addRenderableWidget(timeButton);
 
         addRenderableWidget(new IntSliderButton(
-                centerX - 120,
-                startY + 120,
-                240,
+                left,
+                startY + 76,
+                columnWidth,
                 20,
                 0,
                 255,
@@ -157,9 +162,9 @@ public final class PortalTeleportConfirmScreen extends Screen {
         ));
 
         addRenderableWidget(new IntSliderButton(
-                centerX - 120,
-                startY + 150,
-                240,
+                left + columnWidth + 5,
+                startY + 76,
+                columnWidth,
                 20,
                 0,
                 255,
@@ -172,9 +177,9 @@ public final class PortalTeleportConfirmScreen extends Screen {
         ));
 
         addRenderableWidget(new IntSliderButton(
-                centerX - 120,
-                startY + 180,
-                240,
+                left,
+                startY + 99,
+                columnWidth,
                 20,
                 0,
                 255,
@@ -186,24 +191,6 @@ public final class PortalTeleportConfirmScreen extends Screen {
                 }
         ));
 
-        addRenderableWidget(new IntSliderButton(
-                centerX - 120,
-                startY + 210,
-                240,
-                20,
-                0,
-                100,
-                Math.round(selectedStarBrightness * 100.0F),
-                value -> settingsText(
-                        "settings.star_brightness",
-                        String.format(Locale.ROOT, "%.2f", value / 100.0F)
-                ),
-                value -> {
-                    selectedStarBrightness = value / 100.0F;
-                    preview();
-                }
-        ));
-
         addRenderableWidget(Button.builder(
                 settingsText("settings.weather", onOff(selectedWeatherEnabled)),
                 button -> {
@@ -211,7 +198,7 @@ public final class PortalTeleportConfirmScreen extends Screen {
                     button.setMessage(settingsText("settings.weather", onOff(selectedWeatherEnabled)));
                     preview();
                 }
-        ).bounds(centerX - 120, startY + 245, 115, 20).build());
+        ).bounds(left, startY + 122, columnWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 settingsText("settings.clouds", onOff(selectedCloudsEnabled)),
@@ -220,7 +207,7 @@ public final class PortalTeleportConfirmScreen extends Screen {
                     button.setMessage(settingsText("settings.clouds", onOff(selectedCloudsEnabled)));
                     preview();
                 }
-        ).bounds(centerX + 5, startY + 245, 115, 20).build());
+        ).bounds(left + columnWidth + 5, startY + 122, columnWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 settingsText("settings.save"),
@@ -233,7 +220,6 @@ public final class PortalTeleportConfirmScreen extends Screen {
                             selectedRed,
                             selectedGreen,
                             selectedBlue,
-                            selectedStarBrightness,
                             lockedBiomeName,
                             lockedTreesEnabled,
                             lockedFoliageEnabled,
@@ -242,23 +228,36 @@ public final class PortalTeleportConfirmScreen extends Screen {
                             lockedLayersPreset
                     ));
 
-                    Minecraft.getInstance().setScreen(null);
+                    saved = true;
+                    onClose();
                 }
-        ).bounds(centerX - 120, startY + 280, 115, 20).build());
+        ).bounds(left, startY + 145, columnWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 settingsText("settings.cancel"),
-                button -> Minecraft.getInstance().setScreen(null)
-        ).bounds(centerX + 5, startY + 280, 115, 20).build());
+                button -> onClose()
+        ).bounds(left + columnWidth + 5, startY + 145, columnWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 Component.translatable("screen.personalspace.delete.button"),
                 button -> Minecraft.getInstance().setScreen(
                         new DeletePersonalSpaceConfirmScreen(this, clickedLevelId)
                 )
-        ).bounds(centerX - 120, startY + 310, 240, 20).build());
+        ).bounds(left, startY + 168, panelWidth, 20).build());
 
         preview();
+    }
+
+    @Override
+    public void onClose() {
+        if (originalSettings != null && !saved) {
+            ClientPersonalSpaceSettings.set(clickedLevelId, originalSettings.timeOfDay(),
+                    originalSettings.skyRed(), originalSettings.skyGreen(), originalSettings.skyBlue(),
+                    originalSettings.biomeName(), originalSettings.treesEnabled(),
+                    originalSettings.foliageEnabled(), originalSettings.weatherEnabled(), originalSettings.cloudsEnabled(),
+                    originalSettings.layersPreset());
+        }
+        super.onClose();
     }
 
     private void preview() {
@@ -272,7 +271,6 @@ public final class PortalTeleportConfirmScreen extends Screen {
                 selectedRed,
                 selectedGreen,
                 selectedBlue,
-                selectedStarBrightness,
                 lockedBiomeName,
                 lockedTreesEnabled,
                 lockedFoliageEnabled,
@@ -343,11 +341,13 @@ public final class PortalTeleportConfirmScreen extends Screen {
         renderPersonalSpaceBackground(graphics);
 
         int centerX = width / 2;
-        int startY = personalSpaceLevel ? height / 2 - 165 : height / 2 - 45;
-        int boxHeight = personalSpaceLevel ? 370 : 120;
+        int panelWidth = personalSpaceLevel ? Math.min(290, Math.max(220, width - 20)) : 240;
+        int left = centerX - panelWidth / 2;
+        int startY = personalSpaceLevel ? Math.max(8, height / 2 - 116) : height / 2 - 45;
+        int boxHeight = personalSpaceLevel ? 232 : 120;
 
-        graphics.fill(centerX - 145, startY - 10, centerX + 145, startY + boxHeight, 0xCC101010);
-        graphics.fill(centerX - 143, startY - 8, centerX + 143, startY + boxHeight - 2, 0xCC303030);
+        graphics.fill(left - 5, startY - 8, left + panelWidth + 5, startY + boxHeight, 0xCC101010);
+        graphics.fill(left - 3, startY - 6, left + panelWidth + 3, startY + boxHeight - 2, 0xCC303030);
 
         graphics.drawCenteredString(
                 font,
@@ -361,24 +361,20 @@ public final class PortalTeleportConfirmScreen extends Screen {
                 font,
                 dimensionName,
                 centerX,
-                startY + 25,
+                startY + (personalSpaceLevel ? 16 : 25),
                 0xA0D8FF
         );
 
         if (personalSpaceLevel) {
-            graphics.drawCenteredString(
-                    font,
-                    settingsText("settings.title"),
-                    centerX,
-                    startY + 70,
-                    0xFFFFFF
-            );
+            graphics.fill(left, startY + 190, left + panelWidth, startY + 198, 0xFFFFFFFF);
+            graphics.fill(left + 1, startY + 191, left + panelWidth - 1, startY + 197,
+                    0xFF000000 | (selectedRed << 16) | (selectedGreen << 8) | selectedBlue);
 
             graphics.drawString(
                     font,
                     settingsText("settings.worldgen_locked"),
-                    centerX - 120,
-                    startY + 337,
+                    left,
+                    startY + 200,
                     0x777777,
                     false
             );
@@ -386,8 +382,8 @@ public final class PortalTeleportConfirmScreen extends Screen {
             graphics.drawString(
                     font,
                     settingsText("settings.locked_biome", lockedBiomeName),
-                    centerX - 120,
-                    startY + 349,
+                    left,
+                    startY + 212,
                     0x777777,
                     false
             );

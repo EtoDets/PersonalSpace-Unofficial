@@ -48,6 +48,12 @@ public class IntSliderButton extends AbstractSliderButton {
         return intValue;
     }
 
+    public void setIntValue(int value) {
+        intValue = clamp(value, minValue, maxValue);
+        this.value = toSliderValue(minValue, maxValue, intValue);
+        updateMessage();
+    }
+
     @Override
     protected void updateMessage() {
         setMessage(messageFactory.apply(intValue));

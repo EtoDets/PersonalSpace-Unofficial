@@ -15,10 +15,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+
 public class PersonalSpaceScreen extends Screen {
     private static final int PANEL_WIDTH = 460;
-    private static final int BASE_PANEL_HEIGHT = 225;
-    private static final int ADVANCED_PANEL_HEIGHT = 350;
+    private static final int PANEL_HEIGHT = 300;
     private static final int PREVIEW_WIDTH = 190;
     private static final int PREVIEW_HEIGHT = 210;
     private static final int PREVIEW_GAP = 10;
@@ -37,7 +37,6 @@ public class PersonalSpaceScreen extends Screen {
     private int skyGreen = 120;
     private int skyBlue = 255;
 
-    private float starBrightness = 1.0F;
     private String biomeName = "minecraft:plains";
 
     private boolean treesEnabled = false;
@@ -46,18 +45,20 @@ public class PersonalSpaceScreen extends Screen {
     private boolean cloudsEnabled = true;
 
     private String layersPreset = "minecraft:obsidian,1";
+    private String platformBlock = "minecraft:smooth_stone";
 
     private int boundaryChunksX = 0;
     private int boundaryChunksZ = 0;
     private int gapChunks = 0;
 
     private String boundaryBlock = "minecraft:barrier";
-    private String roadBlock = "minecraft:stone";
+    private String roadBlock = "minecraft:air";
+    private String roadEdgeBlock = "minecraft:air";
+    private String roadCenterBlock = "minecraft:air";
+    private PersonalSpaceData.RoadMode roadMode = PersonalSpaceData.RoadMode.SOLID;
     private String centerMarkerBlock = "minecraft:glowstone";
 
     private boolean centerMarkerEnabled = false;
-    private boolean advancedVisible = false;
-    private boolean repeatingGridEnabled = false;
 
     private WorldPreset selectedPreset = WorldPreset.VOID;
     private AdvancedPage advancedPage = AdvancedPage.WORLD;
@@ -66,12 +67,13 @@ public class PersonalSpaceScreen extends Screen {
     private final BlockPos portalPos;
 
     private EditBox heightField;
-    private EditBox timeField;
     private EditBox biomeField;
-    private EditBox skyRedField;
-    private EditBox skyGreenField;
-    private EditBox skyBlueField;
-    private EditBox starBrightnessField;
+    private EditBox skyHexField;
+    private String skyHexInput;
+    private IntSliderButton skyRedSlider;
+    private IntSliderButton skyGreenSlider;
+    private IntSliderButton skyBlueSlider;
+    private boolean syncingSkyColor;
 
     private EditBox layersPresetField;
     private EditBox boundaryBlockField;
@@ -92,7 +94,6 @@ public class PersonalSpaceScreen extends Screen {
     private enum WorldPreset {
         VOID("preset.void"),
         FLAT("preset.flat"),
-        TECH("preset.tech"),
         NIGHT_VOID("preset.night_void"),
         ROAD_GRID("preset.road_grid");
 
@@ -121,12 +122,16 @@ public class PersonalSpaceScreen extends Screen {
         super.init();
 
         int panelHeight = getPanelHeight();
-        int panelX = (width - PANEL_WIDTH) / 2;
+        int panelX = (width - getPanelWidth()) / 2;
         int panelY = (height - panelHeight) / 2;
 
-        int left = panelX + 20;
-        int top = panelY + 36;
-        int widgetWidth = PANEL_WIDTH - 40;
+        int panelLeft = panelX + 8;
+        int top = panelY + 30;
+        int widgetWidth = getPanelWidth() - 16;
+        int columnWidth = (widgetWidth - 8) / 2;
+        int left = panelLeft;
+
+        if (advancedPage == AdvancedPage.WORLD) {
 
         CycleButton<PersonalSpaceData.WorldType> worldTypeButton =
                 CycleButton.<PersonalSpaceData.WorldType>builder(this::worldTypeName)
@@ -135,7 +140,7 @@ public class PersonalSpaceScreen extends Screen {
                         .create(
                                 left,
                                 top,
-                                widgetWidth,
+                                columnWidth,
                                 20,
                                 text("world_type"),
                                 (button, value) -> selectedType = value
@@ -149,7 +154,6 @@ public class PersonalSpaceScreen extends Screen {
                         .withValues(
                                 WorldPreset.VOID,
                                 WorldPreset.FLAT,
-                                WorldPreset.TECH,
                                 WorldPreset.NIGHT_VOID,
                                 WorldPreset.ROAD_GRID
                         )
@@ -157,24 +161,28 @@ public class PersonalSpaceScreen extends Screen {
                         .create(
                                 left,
                                 top + 28,
-                                widgetWidth,
+                                columnWidth,
                                 20,
                                 text("preset"),
                                 (button, value) -> {
                                     selectedPreset = value;
                                     applyPreset(value);
+                                    boundaryChunksXField = null;
+                                    boundaryChunksZField = null;
+                                    gapChunksField = null;
+                                    skyHexInput = null;
                                     rebuildPersonalSpaceWidgets();
                                 }
                         );
 
-        presetButton.setTooltip(Tooltip.create(text("preset.tooltip")));
+        presetButton.setTooltip(Tooltip.create(text(selectedPreset.translationKey + ".tooltip")));
         addRenderableWidget(presetButton);
 
         heightField = new EditBox(
                 font,
                 left,
-                top + 56,
-                widgetWidth,
+                top + 68,
+                columnWidth,
                 20,
                 text("ground_height")
         );
@@ -195,51 +203,45 @@ public class PersonalSpaceScreen extends Screen {
         )));
         addRenderableWidget(heightField);
 
-        int smallButtonWidth = (widgetWidth - 18) / 4;
+        int smallButtonWidth = (columnWidth - 18) / 4;
 
         addRenderableWidget(Button.builder(
                 Component.literal("-16"),
                 button -> changeHeight(-16)
-        ).bounds(left, top + 84, smallButtonWidth, 20).build());
+        ).bounds(left, top + 92, smallButtonWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 Component.literal("-1"),
                 button -> changeHeight(-1)
-        ).bounds(left + smallButtonWidth + 6, top + 84, smallButtonWidth, 20).build());
+        ).bounds(left + smallButtonWidth + 6, top + 92, smallButtonWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 Component.literal("+1"),
                 button -> changeHeight(1)
-        ).bounds(left + (smallButtonWidth + 6) * 2, top + 84, smallButtonWidth, 20).build());
+        ).bounds(left + (smallButtonWidth + 6) * 2, top + 92, smallButtonWidth, 20).build());
 
         addRenderableWidget(Button.builder(
                 Component.literal("+16"),
                 button -> changeHeight(16)
-        ).bounds(left + (smallButtonWidth + 6) * 3, top + 84, smallButtonWidth, 20).build());
+        ).bounds(left + (smallButtonWidth + 6) * 3, top + 92, smallButtonWidth, 20).build());
 
-        int advancedTop = top + 118;
-
-        if (advancedVisible) {
-            addAdvancedWidgets(left, advancedTop, widgetWidth);
+        addRenderableWidget(Button.builder(text("layers"), button -> openLayersEditor())
+                .bounds(left, top + 142, columnWidth, 20).build());
+        addRenderableWidget(Button.builder(text("structure_settings"), button -> {
+            advancedPage = AdvancedPage.BLOCKS;
+            rebuildPersonalSpaceWidgets();
+        }).bounds(left, top + 166, columnWidth, 20).build());
+        addWorldAdvancedWidgets(panelLeft + columnWidth + 8, top, columnWidth);
+        } else {
+            addBlocksAdvancedWidgets(left, top, widgetWidth);
         }
 
-        if (!advancedVisible) {
-            addRenderableWidget(Button.builder(
-                    text("advanced.hidden"),
-                    button -> {
-                        advancedVisible = true;
-                        advancedPage = AdvancedPage.WORLD;
-                        rebuildPersonalSpaceWidgets();
-                    }
-            ).bounds(left, panelY + panelHeight - 58, widgetWidth, 20).build());
-        }
-
-        int createButtonY = advancedVisible ? advancedTop + 174 : panelY + panelHeight - 30;
+        int createButtonY = panelY + panelHeight - 26;
 
         createButton = Button.builder(
                 text("create_and_teleport"),
                 button -> {
-                    if (!hasValidHeight() || !hasValidChunkSettings()) {
+                    if (!hasValidHeight() || !hasValidChunkSettings() || !hasValidSkyHex()) {
                         updateCreateButtonState();
                         return;
                     }
@@ -257,7 +259,6 @@ public class PersonalSpaceScreen extends Screen {
                             skyGreen,
                             skyBlue,
 
-                            starBrightness,
                             biomeName,
 
                             treesEnabled,
@@ -272,15 +273,20 @@ public class PersonalSpaceScreen extends Screen {
 
                             boundaryBlock,
                             roadBlock,
+                            roadEdgeBlock,
+                            roadCenterBlock,
+                            roadMode,
                             centerMarkerBlock,
 
                             centerMarkerEnabled,
-                            repeatingGridEnabled
+                            selectedType == PersonalSpaceData.WorldType.FLAT
+                                    || (selectedType == PersonalSpaceData.WorldType.VOID && selectedPreset == WorldPreset.ROAD_GRID),
+                            platformBlock
                     ));
 
                     Minecraft.getInstance().setScreen(null);
                 }
-        ).bounds(left, createButtonY, widgetWidth, 20).build();
+        ).bounds(panelLeft, createButtonY, widgetWidth, 20).build();
 
         addRenderableWidget(createButton);
         updateCreateButtonState();
@@ -298,7 +304,6 @@ public class PersonalSpaceScreen extends Screen {
                 skyGreen = 120;
                 skyBlue = 255;
 
-                starBrightness = 1.0F;
                 biomeName = "minecraft:plains";
 
                 treesEnabled = false;
@@ -313,11 +318,13 @@ public class PersonalSpaceScreen extends Screen {
                 gapChunks = 0;
 
                 boundaryBlock = "minecraft:barrier";
-                roadBlock = "minecraft:stone";
+                roadBlock = "minecraft:air";
+                roadEdgeBlock = "minecraft:air";
+                roadCenterBlock = "minecraft:air";
+                roadMode = PersonalSpaceData.RoadMode.SOLID;
                 centerMarkerBlock = "minecraft:glowstone";
 
                 centerMarkerEnabled = false;
-                repeatingGridEnabled = false;
             }
 
             case FLAT -> {
@@ -330,7 +337,6 @@ public class PersonalSpaceScreen extends Screen {
                 skyGreen = 150;
                 skyBlue = 255;
 
-                starBrightness = 0.6F;
                 biomeName = "minecraft:plains";
 
                 treesEnabled = true;
@@ -338,50 +344,20 @@ public class PersonalSpaceScreen extends Screen {
                 weatherEnabled = true;
                 cloudsEnabled = true;
 
-                layersPreset = "minecraft:bedrock,1;minecraft:dirt,2;minecraft:grass_block,1";
+                layersPreset = "minecraft:bedrock,1;minecraft:dirt,127;minecraft:grass_block,1";
 
                 boundaryChunksX = 0;
                 boundaryChunksZ = 0;
                 gapChunks = 0;
 
                 boundaryBlock = "minecraft:barrier";
-                roadBlock = "minecraft:stone_bricks";
+                roadBlock = "minecraft:air";
+                roadEdgeBlock = "minecraft:air";
+                roadCenterBlock = "minecraft:air";
+                roadMode = PersonalSpaceData.RoadMode.SOLID;
                 centerMarkerBlock = "minecraft:glowstone";
 
                 centerMarkerEnabled = false;
-                repeatingGridEnabled = false;
-            }
-
-            case TECH -> {
-                selectedType = PersonalSpaceData.WorldType.FLAT;
-                selectedHeight = 64;
-
-                timeOfDay = 6000L;
-
-                skyRed = 45;
-                skyGreen = 55;
-                skyBlue = 70;
-
-                starBrightness = 0.2F;
-                biomeName = "minecraft:the_void";
-
-                treesEnabled = false;
-                foliageEnabled = false;
-                weatherEnabled = false;
-                cloudsEnabled = false;
-
-                layersPreset = "minecraft:bedrock,1;minecraft:smooth_stone,3";
-
-                boundaryChunksX = 0;
-                boundaryChunksZ = 0;
-                gapChunks = 0;
-
-                boundaryBlock = "minecraft:barrier";
-                roadBlock = "minecraft:light_gray_concrete";
-                centerMarkerBlock = "minecraft:white_concrete";
-
-                centerMarkerEnabled = false;
-                repeatingGridEnabled = false;
             }
 
             case NIGHT_VOID -> {
@@ -394,7 +370,6 @@ public class PersonalSpaceScreen extends Screen {
                 skyGreen = 15;
                 skyBlue = 35;
 
-                starBrightness = 1.0F;
                 biomeName = "minecraft:the_void";
 
                 treesEnabled = false;
@@ -409,15 +384,18 @@ public class PersonalSpaceScreen extends Screen {
                 gapChunks = 0;
 
                 boundaryBlock = "minecraft:barrier";
-                roadBlock = "minecraft:deepslate_tiles";
+                roadBlock = "minecraft:air";
+                roadEdgeBlock = "minecraft:air";
+                roadCenterBlock = "minecraft:air";
+                roadMode = PersonalSpaceData.RoadMode.SOLID;
                 centerMarkerBlock = "minecraft:end_rod";
 
                 centerMarkerEnabled = false;
-                repeatingGridEnabled = false;
             }
 
             case ROAD_GRID -> {
-                selectedType = PersonalSpaceData.WorldType.FLAT;
+                selectedType = PersonalSpaceData.WorldType.VOID;
+                platformBlock = "minecraft:smooth_stone";
                 selectedHeight = 64;
 
                 timeOfDay = 6000L;
@@ -426,7 +404,6 @@ public class PersonalSpaceScreen extends Screen {
                 skyGreen = 170;
                 skyBlue = 255;
 
-                starBrightness = 0.5F;
                 biomeName = "minecraft:plains";
 
                 treesEnabled = false;
@@ -434,80 +411,56 @@ public class PersonalSpaceScreen extends Screen {
                 weatherEnabled = false;
                 cloudsEnabled = true;
 
-                layersPreset = "minecraft:bedrock,1;minecraft:dirt,3;minecraft:grass_block,1";
+                layersPreset = "minecraft:bedrock,1;minecraft:dirt,127;minecraft:grass_block,1";
 
                 boundaryChunksX = 2;
                 boundaryChunksZ = 2;
                 gapChunks = 1;
 
                 boundaryBlock = "minecraft:white_concrete";
-                roadBlock = "minecraft:cobbled_deepslate";
+                roadBlock = "minecraft:air";
+                roadEdgeBlock = "minecraft:air";
+                roadCenterBlock = "minecraft:air";
+                roadMode = PersonalSpaceData.RoadMode.SOLID;
                 centerMarkerBlock = "minecraft:sea_lantern";
 
                 centerMarkerEnabled = true;
-                repeatingGridEnabled = true;
             }
 
         }
     }
 
-    private void addAdvancedWidgets(int left, int top, int widgetWidth) {
-        if (advancedPage == AdvancedPage.WORLD) {
-            addWorldAdvancedWidgets(left, top, widgetWidth);
-        } else {
-            addBlocksAdvancedWidgets(left, top, widgetWidth);
-        }
+    private void openLayersEditor() {
+        Minecraft.getInstance().setScreen(new PersonalSpaceLayersScreen(
+                this,
+                layersPreset,
+                value -> {
+                    layersPreset = value;
+                    rebuildPersonalSpaceWidgets();
+                }
+        ));
     }
 
     private void addWorldAdvancedWidgets(int left, int top, int widgetWidth) {
         int halfWidth = (widgetWidth - 8) / 2;
-        int thirdWidth = (widgetWidth - 16) / 3;
 
-        timeField = new EditBox(
-                font,
-                left,
-                top,
-                halfWidth,
-                20,
-                text("time")
-        );
-        timeField.setValue(Long.toString(timeOfDay));
-        timeField.setMaxLength(5);
-        timeField.setFilter(value -> value.isEmpty() || value.matches("\\d{1,5}"));
-        timeField.setResponder(value -> {
-            try {
-                long parsed = Long.parseLong(value);
-                timeOfDay = Math.max(0L, Math.min(24000L, parsed));
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        timeField.setTooltip(Tooltip.create(text("time.tooltip")));
-        addRenderableWidget(timeField);
-
-        starBrightnessField = new EditBox(
-                font,
-                left + halfWidth + 8,
-                top,
-                halfWidth,
-                20,
-                text("star_brightness")
-        );
-        starBrightnessField.setValue(Float.toString(starBrightness));
-        starBrightnessField.setMaxLength(4);
-        starBrightnessField.setFilter(value -> value.isEmpty() || value.matches("\\d?(\\.\\d{0,2})?"));
-        starBrightnessField.setResponder(value -> {
-            try {
-                starBrightness = Mth.clamp(Float.parseFloat(value), 0.0F, 1.0F);
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        starBrightnessField.setTooltip(Tooltip.create(text("star_brightness.tooltip")));
-        addRenderableWidget(starBrightnessField);
+        CycleButton<Long> timeButton = CycleButton.<Long>builder(value -> text(switch (value.intValue()) {
+                    case 1000 -> "settings.time.morning";
+                    case 12000 -> "settings.time.evening";
+                    case 18000 -> "settings.time.night";
+                    default -> "settings.time.day";
+                }))
+                .withValues(1000L, 6000L, 12000L, 18000L)
+                .withInitialValue(timeOfDay)
+                .create(left, top + 10, halfWidth, 20, text("time"),
+                        (button, value) -> timeOfDay = value);
+        timeButton.setTooltip(Tooltip.create(text("time.tooltip")));
+        addRenderableWidget(timeButton);
 
         biomeField = new EditBox(
                 font,
                 left,
-                top + 30,
+                top + 42,
                 widgetWidth,
                 20,
                 text("biome")
@@ -523,18 +476,34 @@ public class PersonalSpaceScreen extends Screen {
         biomeField.setTooltip(Tooltip.create(text("biome.tooltip")));
         addRenderableWidget(biomeField);
 
-        skyRedField = createColorField(left, top + 60, thirdWidth, "sky_red", skyRed, value -> skyRed = value);
-        skyGreenField = createColorField(left + thirdWidth + 8, top + 60, thirdWidth, "sky_green", skyGreen, value -> skyGreen = value);
-        skyBlueField = createColorField(left + (thirdWidth + 8) * 2, top + 60, thirdWidth, "sky_blue", skyBlue, value -> skyBlue = value);
+        skyRedSlider = addRenderableWidget(createColorSlider(left, top + 74, widgetWidth, "settings.sky_r", skyRed, value -> skyRed = value));
+        skyGreenSlider = addRenderableWidget(createColorSlider(left, top + 96, widgetWidth, "settings.sky_g", skyGreen, value -> skyGreen = value));
+        skyBlueSlider = addRenderableWidget(createColorSlider(left, top + 118, widgetWidth, "settings.sky_b", skyBlue, value -> skyBlue = value));
 
-        addRenderableWidget(skyRedField);
-        addRenderableWidget(skyGreenField);
-        addRenderableWidget(skyBlueField);
+        skyHexField = new EditBox(font, left, top + 142, widgetWidth - 30, 20, Component.literal("HEX"));
+        skyHexField.setMaxLength(7);
+        skyHexField.setFilter(value -> value.matches("#?[0-9a-fA-F]{0,6}"));
+        skyHexField.setValue(skyHexInput == null ? skyHexValue() : skyHexInput);
+        skyHexField.setResponder(value -> {
+            if (syncingSkyColor) return;
+            skyHexInput = value;
+            if (value.matches("#[0-9a-fA-F]{6}")) {
+                int color = Integer.parseInt(value.substring(1), 16);
+                skyRed = color >> 16 & 255;
+                skyGreen = color >> 8 & 255;
+                skyBlue = color & 255;
+                skyRedSlider.setIntValue(skyRed);
+                skyGreenSlider.setIntValue(skyGreen);
+                skyBlueSlider.setIntValue(skyBlue);
+            }
+            updateCreateButtonState();
+        });
+        addRenderableWidget(skyHexField);
 
         addRenderableWidget(CycleButton.onOffBuilder(treesEnabled)
                 .create(
                         left,
-                        top + 90,
+                        top + 168,
                         halfWidth,
                         20,
                         text("trees"),
@@ -544,7 +513,7 @@ public class PersonalSpaceScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(foliageEnabled)
                 .create(
                         left + halfWidth + 8,
-                        top + 90,
+                        top + 168,
                         halfWidth,
                         20,
                         text("foliage"),
@@ -554,7 +523,7 @@ public class PersonalSpaceScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(weatherEnabled)
                 .create(
                         left,
-                        top + 120,
+                        top + 192,
                         halfWidth,
                         20,
                         text("weather"),
@@ -564,7 +533,7 @@ public class PersonalSpaceScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(cloudsEnabled)
                 .create(
                         left + halfWidth + 8,
-                        top + 120,
+                        top + 192,
                         halfWidth,
                         20,
                         text("clouds"),
@@ -574,156 +543,74 @@ public class PersonalSpaceScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(centerMarkerEnabled)
                 .create(
                         left,
-                        top + 150,
+                        top + 216,
                         halfWidth,
                         20,
                         text("center_marker"),
                         (button, value) -> centerMarkerEnabled = value
                 ));
 
-        addRenderableWidget(Button.builder(
-                text("blocks_and_boundaries"),
-                button -> {
-                    advancedPage = AdvancedPage.BLOCKS;
-                    rebuildPersonalSpaceWidgets();
-                }
-        ).bounds(left + halfWidth + 8, top + 150, halfWidth, 20).build());
     }
 
     private void addBlocksAdvancedWidgets(int left, int top, int widgetWidth) {
-        int halfWidth = (widgetWidth - 8) / 2;
-        int thirdWidth = (widgetWidth - 16) / 3;
+        int columnWidth = (widgetWidth - 8) / 2;
+        int fieldWidth = columnWidth - 48;
 
-        layersPresetField = new EditBox(
-                font,
-                left,
-                top,
-                widgetWidth,
-                20,
-                text("layers")
-        );
-        layersPresetField.setValue(layersPreset);
-        layersPresetField.setMaxLength(160);
-        layersPresetField.setFilter(value -> value.isEmpty() || value.matches("[a-z0-9_:.\\-/,;]+"));
-        layersPresetField.setResponder(value -> {
-            if (!value.isBlank()) {
-                layersPreset = value.trim();
-            }
-        });
-        layersPresetField.setTooltip(Tooltip.create(text("layers.tooltip")));
-        addRenderableWidget(layersPresetField);
+        boundaryChunksXField = createIntField(left + 24, top + 10, fieldWidth, "boundary_x", boundaryChunksX,
+                MIN_CHUNKS_VALUE, MAX_CHUNKS_VALUE, value -> boundaryChunksX = value);
+        boundaryChunksZField = createIntField(left + 24, top + 44, fieldWidth, "boundary_z", boundaryChunksZ,
+                MIN_CHUNKS_VALUE, MAX_CHUNKS_VALUE, value -> boundaryChunksZ = value);
+        gapChunksField = createIntField(left + 24, top + 78, fieldWidth, "gap", gapChunks,
+                MIN_CHUNKS_VALUE, MAX_CHUNKS_VALUE, value -> gapChunks = value);
 
-        addRenderableWidget(createBlockPickerButton(
-                left,
-                top + 30,
-                halfWidth,
-                "boundary_block",
-                boundaryBlock,
-                value -> boundaryBlock = value
-        ));
-
-        addRenderableWidget(createBlockPickerButton(
-                left + halfWidth + 8,
-                top + 30,
-                halfWidth,
-                "road_block",
-                roadBlock,
-                value -> roadBlock = value
-        ));
-
-        addRenderableWidget(createBlockPickerButton(
-                left,
-                top + 60,
-                widgetWidth,
-                "center_block",
-                centerMarkerBlock,
-                value -> centerMarkerBlock = value
-        ));
-
-        boundaryChunksXField = createIntField(
-                left,
-                top + 90,
-                thirdWidth,
-                "boundary_x",
-                boundaryChunksX,
-                MIN_CHUNKS_VALUE,
-                MAX_CHUNKS_VALUE,
-                value -> boundaryChunksX = value
-        );
-
-        boundaryChunksZField = createIntField(
-                left + thirdWidth + 8,
-                top + 90,
-                thirdWidth,
-                "boundary_z",
-                boundaryChunksZ,
-                MIN_CHUNKS_VALUE,
-                MAX_CHUNKS_VALUE,
-                value -> boundaryChunksZ = value
-        );
-
-        gapChunksField = createIntField(
-                left + (thirdWidth + 8) * 2,
-                top + 90,
-                thirdWidth,
-                "gap",
-                gapChunks,
-                MIN_CHUNKS_VALUE,
-                MAX_CHUNKS_VALUE,
-                value -> gapChunks = value
-        );
-
+        addRenderableWidget(createBlockPickerButton(left, top + 112, columnWidth, "boundary_block", boundaryBlock,
+                value -> boundaryBlock = value));
+        addRenderableWidget(createBlockPickerButton(left, top + 136, columnWidth, "road_block", roadBlock,
+                value -> roadBlock = value));
+        addRenderableWidget(createBlockPickerButton(left, top + 160, columnWidth, "center_block", centerMarkerBlock,
+                value -> centerMarkerBlock = value));
+        int right = left + columnWidth + 8;
+        addRenderableWidget(createBlockPickerButton(right, top + 10, columnWidth, "road_edge_block", roadEdgeBlock,
+                value -> roadEdgeBlock = value));
+        addRenderableWidget(createBlockPickerButton(right, top + 34, columnWidth, "road_center_block", roadCenterBlock,
+                value -> roadCenterBlock = value));
+        addRenderableWidget(createBlockPickerButton(left, top + 184, columnWidth, "platform_block", platformBlock,
+                value -> platformBlock = value));
+        addRenderableWidget(CycleButton.<PersonalSpaceData.RoadMode>builder(this::roadModeName)
+                .withValues(PersonalSpaceData.RoadMode.ROAD, PersonalSpaceData.RoadMode.SOLID)
+                .withInitialValue(roadMode)
+                .create(right, top + 58, columnWidth, 20, text("road_mode"),
+                        (button, value) -> roadMode = value));
         addRenderableWidget(boundaryChunksXField);
         addRenderableWidget(boundaryChunksZField);
         addRenderableWidget(gapChunksField);
+        addChunkButtons(boundaryChunksXField);
+        addChunkButtons(boundaryChunksZField);
+        addChunkButtons(gapChunksField);
 
-        addRenderableWidget(Button.builder(
-                text("back_to_world"),
-                button -> {
-                    advancedPage = AdvancedPage.WORLD;
-                    rebuildPersonalSpaceWidgets();
-                }
-        ).bounds(left, top + 150, halfWidth, 20).build());
-
-        addRenderableWidget(Button.builder(
-                text("advanced.open"),
-                button -> {
-                    advancedVisible = false;
-                    advancedPage = AdvancedPage.WORLD;
-                    rebuildPersonalSpaceWidgets();
-                }
-        ).bounds(left + halfWidth + 8, top + 150, halfWidth, 20).build());
+        addRenderableWidget(Button.builder(text("back_to_world"), button -> {
+            advancedPage = AdvancedPage.WORLD;
+            rebuildPersonalSpaceWidgets();
+        }).bounds(right, top + 214, columnWidth, 20).build());
     }
 
-    private EditBox createColorField(
-            int x,
-            int y,
-            int width,
-            String labelKey,
-            int currentValue,
-            IntValueSetter setter
-    ) {
-        EditBox field = new EditBox(
-                font,
-                x,
-                y,
-                width,
-                20,
-                text(labelKey)
-        );
-
-        field.setValue(Integer.toString(currentValue));
-        field.setMaxLength(3);
-        field.setFilter(value -> value.isEmpty() || value.matches("\\d{1,3}"));
-        field.setResponder(value -> {
-            try {
-                setter.set(Mth.clamp(Integer.parseInt(value), 0, 255));
-            } catch (NumberFormatException ignored) {
-            }
+    private IntSliderButton createColorSlider(int x, int y, int width, String key, int value, IntValueSetter setter) {
+        return new IntSliderButton(x, y, width, 20, 0, 255, value, number -> text(key, number), number -> {
+            setter.set(number);
+            skyHexInput = skyHexValue();
+            syncingSkyColor = true;
+            skyHexField.setValue(skyHexInput);
+            syncingSkyColor = false;
+            updateCreateButtonState();
         });
-        field.setTooltip(Tooltip.create(text("color.tooltip", text(labelKey))));
+    }
 
-        return field;
+    private String skyHexValue() {
+        return String.format(java.util.Locale.ROOT, "#%02X%02X%02X", skyRed, skyGreen, skyBlue);
+    }
+
+    private boolean hasValidSkyHex() {
+        return skyHexInput == null || skyHexInput.matches("#[0-9a-fA-F]{6}");
     }
 
     private EditBox createBlockIdField(
@@ -785,8 +672,33 @@ public class PersonalSpaceScreen extends Screen {
         return field;
     }
 
+    private void addChunkButtons(EditBox field) {
+        int y = field.getY();
+        int x = field.getX();
+        int min = MIN_CHUNKS_VALUE;
+        int max = MAX_CHUNKS_VALUE;
+        addRenderableWidget(Button.builder(Component.literal("-"), button -> {
+            try {
+                field.setValue(Integer.toString(Mth.clamp(Integer.parseInt(field.getValue()) - 1, min, max)));
+            } catch (NumberFormatException ignored) {
+                field.setValue(Integer.toString(min));
+            }
+        }).bounds(x - 22, y, 20, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("+"), button -> {
+            try {
+                field.setValue(Integer.toString(Mth.clamp(Integer.parseInt(field.getValue()) + 1, min, max)));
+            } catch (NumberFormatException ignored) {
+                field.setValue(Integer.toString(min));
+            }
+        }).bounds(x + field.getWidth() + 2, y, 20, 20).build());
+    }
+
+    private int getPanelWidth() {
+        return Math.min(PANEL_WIDTH, width - 12);
+    }
+
     private int getPanelHeight() {
-        return advancedVisible ? ADVANCED_PANEL_HEIGHT : BASE_PANEL_HEIGHT;
+        return Math.min(PANEL_HEIGHT, height - 8);
     }
 
     private void rebuildPersonalSpaceWidgets() {
@@ -799,6 +711,10 @@ public class PersonalSpaceScreen extends Screen {
             case VOID -> text("world_type.void");
             case FLAT -> text("world_type.flat");
         };
+    }
+
+    private Component roadModeName(PersonalSpaceData.RoadMode mode) {
+        return text(mode == PersonalSpaceData.RoadMode.ROAD ? "road_mode.road" : "road_mode.solid");
     }
 
     private void changeHeight(int delta) {
@@ -870,7 +786,7 @@ public class PersonalSpaceScreen extends Screen {
 
     private void updateCreateButtonState() {
         if (createButton != null) {
-            createButton.active = hasValidHeight() && hasValidChunkSettings();
+            createButton.active = hasValidHeight() && hasValidChunkSettings() && hasValidSkyHex();
         }
     }
     @Override
@@ -878,54 +794,44 @@ public class PersonalSpaceScreen extends Screen {
         renderPersonalSpaceBackground(graphics);
 
         int panelHeight = getPanelHeight();
-        int panelX = (width - PANEL_WIDTH) / 2;
+        int panelX = (width - getPanelWidth()) / 2;
         int panelY = (height - panelHeight) / 2;
 
-        graphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + panelHeight, 0xCC101010);
-        graphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + 1, 0xFF666666);
-        graphics.fill(panelX, panelY + panelHeight - 1, panelX + PANEL_WIDTH, panelY + panelHeight, 0xFF000000);
-        graphics.fill(panelX, panelY, panelX + 1, panelY + panelHeight, 0xFF666666);
-        graphics.fill(panelX + PANEL_WIDTH - 1, panelY, panelX + PANEL_WIDTH, panelY + panelHeight, 0xFF000000);
+        drawLightPanel(graphics, panelX, panelY, getPanelWidth(), panelHeight);
 
-        graphics.drawCenteredString(
-                font,
-                text("create"),
-                width / 2,
-                panelY + 12,
-                0xFFFFFF
-        );
+        graphics.drawString(font, text("create"), panelX + 12, panelY + 10, 0x202020, false);
+        graphics.drawString(font, advancedPage == AdvancedPage.WORLD ? text("visual_settings") : text("structure_settings.title"),
+                panelX + getPanelWidth() / 2 + 4, panelY + 10, 0x404040, false);
 
-        graphics.drawCenteredString(
-                font,
-                text("subtitle"),
-                width / 2,
-                panelY + 24,
-                0xA0A0A0
-        );
-
-        if (hasValidHeight()) {
-            graphics.drawCenteredString(
-                    font,
-                    text("portal_y", getClampedHeight() + 1),
-                    width / 2,
-                    panelY + 146,
-                    0x808080
-            );
+        int left = panelX + 8;
+        int top = panelY + 30;
+        int columnWidth = (getPanelWidth() - 24) / 2;
+        if (advancedPage == AdvancedPage.WORLD) {
+            int right = left + columnWidth + 8;
+            int visualLeft = right;
+            graphics.drawString(font, text("ground_height"), left, top + 58, 0x404040, false);
+            graphics.drawString(font, hasValidHeight() ? text("portal_y", getClampedHeight() + 1)
+                    : text("height_error", MIN_GROUND_LEVEL, MAX_GROUND_LEVEL),
+                    left, top + 118, hasValidHeight() ? 0x404040 : 0xAA0000, false);
+            graphics.drawString(font, text("time"), visualLeft, top, 0x404040, false);
+            graphics.drawString(font, text("biome"), visualLeft, top + 32, 0x404040, false);
+            graphics.drawString(font, text("sky_color"), visualLeft, top + 64, 0x404040, false);
+            graphics.fill(visualLeft + columnWidth - 24, top + 142, visualLeft + columnWidth - 4, top + 162,
+                    0xFF000000 | (skyRed << 16) | (skyGreen << 8) | skyBlue);
         } else {
-            graphics.drawCenteredString(
-                    font,
-                    text("height_error", MIN_GROUND_LEVEL, MAX_GROUND_LEVEL),
-                    width / 2,
-                    panelY + 146,
-                    0xFF5555
-            );
+            int right = left + columnWidth + 8;
+            graphics.drawString(font, text("boundary_x_chunks"), left, top, 0x404040, false);
+            graphics.drawString(font, text("boundary_z_chunks"), left, top + 34, 0x404040, false);
+            graphics.drawString(font, text("gap_chunks"), left, top + 68, 0x404040, false);
+            graphics.drawString(font, text("preview.map"), right, top + 82, 0x404040, false);
+            renderTopDownMiniMap(graphics, right, top + 94, columnWidth, 90);
         }
         renderPresetPreview(graphics, panelX, panelY, panelHeight);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     private void renderPresetPreview(GuiGraphics graphics, int panelX, int panelY, int panelHeight) {
-        int previewX = panelX + PANEL_WIDTH + PREVIEW_GAP;
+        int previewX = panelX + getPanelWidth() + PREVIEW_GAP;
         int previewY = panelY;
 
         if (previewX + PREVIEW_WIDTH > width - 6) {
@@ -933,20 +839,17 @@ public class PersonalSpaceScreen extends Screen {
         }
 
         int previewHeight = Math.min(Math.max(230, panelHeight), height - previewY - 6);
+        if (previewY < 0 || previewHeight < 220) return;
 
-        graphics.fill(previewX, previewY, previewX + PREVIEW_WIDTH, previewY + previewHeight, 0xCC101010);
-        graphics.fill(previewX, previewY, previewX + PREVIEW_WIDTH, previewY + 1, 0xFF666666);
-        graphics.fill(previewX, previewY + previewHeight - 1, previewX + PREVIEW_WIDTH, previewY + previewHeight, 0xFF000000);
-        graphics.fill(previewX, previewY, previewX + 1, previewY + previewHeight, 0xFF666666);
-        graphics.fill(previewX + PREVIEW_WIDTH - 1, previewY, previewX + PREVIEW_WIDTH, previewY + previewHeight, 0xFF000000);
+        drawLightPanel(graphics, previewX, previewY, PREVIEW_WIDTH, previewHeight);
 
         int textX = previewX + 10;
         int y = previewY + 10;
 
-        graphics.drawString(font, text("preview.title"), textX, y, 0xFFFFFF, false);
+        graphics.drawString(font, text("preview.title"), textX, y, 0x202020, false);
         y += 14;
 
-        graphics.drawString(font, text("preview.map"), textX, y, 0xA0A0A0, false);
+        graphics.drawString(font, text("preview.map"), textX, y, 0x606060, false);
         y += 10;
 
         int mapWidth = PREVIEW_WIDTH - 20;
@@ -956,16 +859,16 @@ public class PersonalSpaceScreen extends Screen {
 
         y += mapHeight + 8;
 
-        graphics.drawString(font, text("preview.preset", text(selectedPreset.translationKey)), textX, y, 0xA0A0A0, false);
+        graphics.drawString(font, text("preview.preset", text(selectedPreset.translationKey)), textX, y, 0x606060, false);
         y += 12;
 
-        graphics.drawString(font, text("preview.size", boundaryChunksX, boundaryChunksZ), textX, y, 0xA0A0A0, false);
+        graphics.drawString(font, text("preview.size", boundaryChunksX, boundaryChunksZ), textX, y, 0x606060, false);
         y += 12;
 
-        graphics.drawString(font, text("preview.gap", gapChunks), textX, y, 0xA0A0A0, false);
+        graphics.drawString(font, text("preview.gap", gapChunks), textX, y, 0x606060, false);
         y += 12;
 
-        graphics.drawString(font, text("preview.type", worldTypeName(selectedType)), textX, y, 0xA0A0A0, false);
+        graphics.drawString(font, text("preview.type", worldTypeName(selectedType)), textX, y, 0x606060, false);
     }
 
     private Button createBlockPickerButton(
@@ -1002,6 +905,14 @@ public class PersonalSpaceScreen extends Screen {
         return value.substring(0, Math.max(0, maxLength - 3)) + "...";
     }
 
+    private String getLayerSummary() {
+        if (layersPreset == null || layersPreset.isBlank()) {
+            return text("layers_editor.empty").getString();
+        }
+
+        return shortenForPreview(layersPreset.replace(';', ' '), 52);
+    }
+
     private String shortenBlockIdForPreview(String value) {
         if (value == null || value.isBlank()) {
             return "";
@@ -1018,6 +929,15 @@ public class PersonalSpaceScreen extends Screen {
         return shortenForPreview(blockId, 18);
     }
 
+
+    private void drawLightPanel(GuiGraphics graphics, int x, int y, int panelWidth, int panelHeight) {
+        graphics.fill(x + 2, y + 2, x + panelWidth + 2, y + panelHeight + 2, 0x33000000);
+        graphics.fill(x, y, x + panelWidth, y + panelHeight, 0xFFE5E5E5);
+        graphics.fill(x, y, x + panelWidth, y + 1, 0xFFFFFFFF);
+        graphics.fill(x, y + panelHeight - 1, x + panelWidth, y + panelHeight, 0xFF777777);
+        graphics.fill(x, y, x + 1, y + panelHeight, 0xFFFFFFFF);
+        graphics.fill(x + panelWidth - 1, y, x + panelWidth, y + panelHeight, 0xFF777777);
+    }
 
     private void renderSimplePresetPreview(GuiGraphics graphics, int x, int y, int width, int height) {
         int cellSize = Math.max(4, Math.min(width, height) / 9);
@@ -1055,112 +975,101 @@ public class PersonalSpaceScreen extends Screen {
     private void renderTopDownMiniMap(GuiGraphics graphics, int x, int y, int width, int height) {
         graphics.fill(x, y, x + width, y + height, 0xFF080808);
 
-        if (!repeatingGridEnabled) {
+        if (selectedType != PersonalSpaceData.WorldType.FLAT
+                && selectedPreset != WorldPreset.ROAD_GRID) {
             renderSimplePresetPreview(graphics, x, y, width, height);
             return;
         }
 
-        int safeBoundaryX = Math.max(1, boundaryChunksX);
-        int safeBoundaryZ = Math.max(1, boundaryChunksZ);
-        int safeGap = Math.max(0, gapChunks);
-
-        int halfCellsX = safeBoundaryX + safeGap + 1;
-        int halfCellsZ = safeBoundaryZ + safeGap + 1;
-
-        int totalCellsX = halfCellsX * 2 + 1;
-        int totalCellsZ = halfCellsZ * 2 + 1;
-
-        int cellSize = Math.max(3, Math.min(width / totalCellsX, height / totalCellsZ));
-
-        int drawWidth = totalCellsX * cellSize;
-        int drawHeight = totalCellsZ * cellSize;
-
-        int startX = x + (width - drawWidth) / 2;
-        int startY = y + (height - drawHeight) / 2;
-
-        int centerX = halfCellsX;
-        int centerZ = halfCellsZ;
-
-        int boundaryMinX = centerX - (safeBoundaryX + safeGap);
-        int boundaryMaxX = centerX + (safeBoundaryX + safeGap);
-        int boundaryMinZ = centerZ - (safeBoundaryZ + safeGap);
-        int boundaryMaxZ = centerZ + (safeBoundaryZ + safeGap);
-
-        int platformMinX = centerX - safeBoundaryX;
-        int platformMaxX = centerX + safeBoundaryX;
-        int platformMinZ = centerZ - safeBoundaryZ;
-        int platformMaxZ = centerZ + safeBoundaryZ;
-
-        int voidColor = 0xFF111111;
-        int gapColor = 0xFF1C1C1C;
+        int plotX = boundaryChunksX * 16;
+        int plotZ = boundaryChunksZ * 16;
+        int gap = gapChunks * 16;
+        int cycleX = Math.max(1, plotX + gap);
+        int cycleZ = Math.max(1, plotZ + gap);
+        int span = Math.max(48, Math.max(cycleX, cycleZ) * 3);
         int platformColor = getPlatformPreviewColor();
-        int boundaryColor = getBlockPreviewColor(boundaryBlock, 0xFFFF5555);
-        int roadColor = getBlockPreviewColor(roadBlock, 0xFF777777);
-        int markerColor = getBlockPreviewColor(centerMarkerBlock, 0xFFFFFF55);
-        int treeColor = 0xFF2E8B57;
+        int boundaryColor = getBlockPreviewColor(boundaryBlock, platformColor);
+        int roadColor = getBlockPreviewColor(roadBlock,
+                selectedType == PersonalSpaceData.WorldType.VOID ? 0xFF111111 : platformColor);
+        int roadEdgeColor = getBlockPreviewColor(roadEdgeBlock, roadColor);
+        int roadCenterColor = getBlockPreviewColor(roadCenterBlock, roadColor);
+        int markerColor = getBlockPreviewColor(centerMarkerBlock, platformColor);
 
-        for (int gridZ = 0; gridZ < totalCellsZ; gridZ++) {
-            for (int gridX = 0; gridX < totalCellsX; gridX++) {
-                int color = voidColor;
-
-                boolean insideBoundary =
-                        gridX >= boundaryMinX && gridX <= boundaryMaxX &&
-                                gridZ >= boundaryMinZ && gridZ <= boundaryMaxZ;
-
-                boolean insidePlatform =
-                        gridX >= platformMinX && gridX <= platformMaxX &&
-                                gridZ >= platformMinZ && gridZ <= platformMaxZ;
-
-                boolean onBoundaryEdge =
-                        insideBoundary &&
-                                (gridX == boundaryMinX || gridX == boundaryMaxX || gridZ == boundaryMinZ || gridZ == boundaryMaxZ);
-
-                boolean onRoad =
-                        (gridX == centerX && insidePlatform) ||
-                                (gridZ == centerZ && insidePlatform);
-
-                if (insideBoundary) {
-                    color = gapColor;
-                }
-
-                if (selectedType == PersonalSpaceData.WorldType.FLAT && insidePlatform) {
-                    color = platformColor;
-                }
-
-                if (onRoad) {
+        for (int py = 0; py < height; py++) {
+            for (int px = 0; px < width; px++) {
+                int worldX = (px - width / 2) * span / Math.min(width, height) + plotX / 2;
+                int worldZ = (py - height / 2) * span / Math.min(width, height) + plotZ / 2;
+                int relX = plotX > 0 ? Math.floorMod(worldX, cycleX) : 0;
+                int relZ = plotZ > 0 ? Math.floorMod(worldZ, cycleZ) : 0;
+                boolean road = gap > 0 && ((plotX > 0 && relX >= plotX) || (plotZ > 0 && relZ >= plotZ));
+                boolean center = !road && plotX > 0 && plotZ > 0 && centerMarkerEnabled
+                        && relX == plotX / 2 && relZ == plotZ / 2;
+                int color = platformColor;
+                if (center) {
+                    color = markerColor;
+                } else if (road) {
                     color = roadColor;
+                    if (roadMode == PersonalSpaceData.RoadMode.ROAD) {
+                        boolean gapX = plotX > 0 && relX >= plotX;
+                        int gapOffset = gapX ? relX - plotX : relZ - plotZ;
+                        int alongRoad = gapX ? worldZ : worldX;
+                        boolean edge = gap > 0 && (gapOffset == 0 || gapOffset == gap - 1);
+                        boolean dashedCenter = gap >= 4
+                                && (gapOffset == gap / 2 || gapOffset == gap / 2 - 1)
+                                && Math.floorMod(alongRoad + 2, 8) < 4;
+                        if (edge) color = roadEdgeColor;
+                        if (dashedCenter) color = roadCenterColor;
+                    }
                 }
-
-                if (onBoundaryEdge) {
-                    color = boundaryColor;
-                }
-
-                drawMiniMapCell(
-                        graphics,
-                        startX + gridX * cellSize,
-                        startY + gridZ * cellSize,
-                        cellSize,
-                        color
-                );
+                graphics.fill(x + px, y + py, x + px + 1, y + py + 1, color);
             }
         }
 
-        if (treesEnabled && selectedType == PersonalSpaceData.WorldType.FLAT) {
-            drawPreviewTree(graphics, startX, startY, cellSize, centerX - 1, centerZ - 1, treeColor);
-            drawPreviewTree(graphics, startX, startY, cellSize, centerX + 1, centerZ - 1, treeColor);
-            drawPreviewTree(graphics, startX, startY, cellSize, centerX - 1, centerZ + 1, treeColor);
-            drawPreviewTree(graphics, startX, startY, cellSize, centerX + 1, centerZ + 1, treeColor);
+        if (!isAirBlock(boundaryBlock)) {
+            drawPreviewPlotBoundaries(graphics, x, y, width, height, plotX, plotZ, cycleX, cycleZ,
+                    span, boundaryColor);
         }
+    }
 
-        if (centerMarkerEnabled) {
-            drawMiniMapCell(
-                    graphics,
-                    startX + centerX * cellSize,
-                    startY + centerZ * cellSize,
-                    cellSize,
-                    markerColor
-            );
+    private void drawPreviewPlotBoundaries(
+            GuiGraphics graphics, int x, int y, int width, int height,
+            int plotX, int plotZ, int cycleX, int cycleZ, int span, int color
+    ) {
+        if (plotX <= 0 && plotZ <= 0) return;
+
+        double scale = (double) Math.min(width, height) / span;
+        double originX = x + width / 2 - plotX / 2.0 * scale;
+        double originZ = y + height / 2 - plotZ / 2.0 * scale;
+        int firstX = plotX > 0 ? (int) Math.floor((x - originX) / (cycleX * scale)) : 0;
+        int lastX = plotX > 0 ? (int) Math.ceil((x + width - originX) / (cycleX * scale)) : 0;
+        int firstZ = plotZ > 0 ? (int) Math.floor((y - originZ) / (cycleZ * scale)) : 0;
+        int lastZ = plotZ > 0 ? (int) Math.ceil((y + height - originZ) / (cycleZ * scale)) : 0;
+
+        for (int gridX = firstX; gridX <= lastX; gridX++) {
+            int left = plotX > 0 ? (int) Math.ceil(originX + gridX * cycleX * scale) : x;
+            int right = plotX > 0 ? (int) Math.ceil(originX + (gridX * cycleX + plotX) * scale) - 1 : x + width - 1;
+            for (int gridZ = firstZ; gridZ <= lastZ; gridZ++) {
+                int top = plotZ > 0 ? (int) Math.ceil(originZ + gridZ * cycleZ * scale) : y;
+                int bottom = plotZ > 0 ? (int) Math.ceil(originZ + (gridZ * cycleZ + plotZ) * scale) - 1 : y + height - 1;
+                int clippedLeft = Math.max(x, left);
+                int clippedRight = Math.min(x + width - 1, right);
+                int clippedTop = Math.max(y, top);
+                int clippedBottom = Math.min(y + height - 1, bottom);
+                if (clippedLeft > clippedRight || clippedTop > clippedBottom) continue;
+                if (plotX > 0 && left >= x && left < x + width)
+                    graphics.fill(left, clippedTop, left + 1, clippedBottom + 1, color);
+                if (plotX > 0 && right >= x && right < x + width)
+                    graphics.fill(right, clippedTop, right + 1, clippedBottom + 1, color);
+                if (plotZ > 0 && top >= y && top < y + height)
+                    graphics.fill(clippedLeft, top, clippedRight + 1, top + 1, color);
+                if (plotZ > 0 && bottom >= y && bottom < y + height)
+                    graphics.fill(clippedLeft, bottom, clippedRight + 1, bottom + 1, color);
+            }
         }
+    }
+
+    private boolean isAirBlock(String blockId) {
+        return blockId == null || blockId.equalsIgnoreCase("minecraft:air") || blockId.equalsIgnoreCase("air");
     }
 
     private void drawMiniMapCell(GuiGraphics graphics, int x, int y, int size, int color) {
@@ -1170,17 +1079,13 @@ public class PersonalSpaceScreen extends Screen {
         graphics.fill(x + inset, y + inset, x + size - inset, y + size - inset, color);
     }
 
-    private void drawPreviewTree(GuiGraphics graphics, int startX, int startY, int cellSize, int gridX, int gridZ, int color) {
-        int px = startX + gridX * cellSize;
-        int py = startY + gridZ * cellSize;
-        drawMiniMapCell(graphics, px, py, cellSize, color);
-    }
-
     private int getPlatformPreviewColor() {
         String topLayerBlock = getTopLayerBlockId();
 
         if (selectedType == PersonalSpaceData.WorldType.VOID) {
-            return 0xFF111111;
+            return selectedPreset == WorldPreset.ROAD_GRID
+                    ? getBlockPreviewColor(platformBlock, isAirBlock(platformBlock) ? 0xFF111111 : 0xFF6A6A6A)
+                    : 0xFF111111;
         }
 
         return getBlockPreviewColor(topLayerBlock, 0xFF6A8F3A);
@@ -1212,6 +1117,9 @@ public class PersonalSpaceScreen extends Screen {
 
         String id = blockId.toLowerCase();
 
+        if (id.contains("air")) return fallback;
+        if (id.contains("obsidian")) return 0xFF30243E;
+        if (id.contains("white_concrete")) return 0xFFF2F2F2;
         if (id.contains("barrier")) return 0xFFFF5555;
         if (id.contains("glowstone")) return 0xFFFFD54F;
         if (id.contains("sea_lantern")) return 0xFFB3E5FC;
