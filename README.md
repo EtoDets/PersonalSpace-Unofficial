@@ -1,6 +1,6 @@
-# Personal Space: Unofficial 1.20.1 Port
+# Personal Space: Unofficial 1.21.1 Port
 
-**Personal Space: Unofficial 1.20.1 Port** is a Forge port of the original Personal Space mod for Minecraft 1.20.1.
+**Personal Space: Unofficial 1.21.1 Port** is a Forge port of the original Personal Space mod for Minecraft 1.21.1 on NeoForge.
 
 > This is an unofficial port. It is not an official continuation of the original Personal Space mod.
 
@@ -14,9 +14,10 @@
 
 ## Requirements
 
-- Minecraft 1.20.1
-- Forge 47.x
-- Infiniverse
+- Minecraft 1.21.1
+- NeoForge 21.1.x (built with 21.1.234)
+- Java 21
+- Infiniverse `1.21-2.0.1.0` or newer, compatible with Minecraft 1.21.1 and NeoForge
 
 ## Modpack Usage
 
